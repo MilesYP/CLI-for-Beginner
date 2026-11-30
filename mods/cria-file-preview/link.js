@@ -157,7 +157,7 @@ for cand in cands:
   }
 
   const livePanes = panes() ?? [];
-  const mode = shared(MODE_KEY) || "split-right";
+  const mode = "split-right";
   const activeSpace = source?.space || focused()?.space || spaces()?.find((s) => s.active)?.id || null;
   const currentTab = source?.tab || focused()?.tab || spaces()?.find((s) => s.active)?.tabs?.find((t) => t.active)?.id || null;
   const dir = dirname(file);

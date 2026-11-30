@@ -5,7 +5,7 @@
 // row icon in the theme's muted color.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, Popup, InputState, Input } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, notify, shared, setShared, appHome, checking } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, props, run, notify, shared, setShared, appHome, home, checking } from "herdr";
 import * as fs from "fs/promises";
 import { openCommand, shownIn, previewId, OPEN, MOVED, REQUEST, MODE_KEY, FOCUS_DIR } from "./open-file.js";
 import { openInEditor } from "./editor.js";
@@ -17,24 +17,21 @@ import { iconFor } from "./icons.js";
 import { systemOf, commands, labels, toolProbe, toolsFrom, win } from "./platform.js";
 import { listCommand, parseListing, byKind, PER_FOLDER, TOTAL, EXPAND_LIMIT, STATUS, gitMarks } from "./listing.js";
 
-const AUTO_KEY = "cria-files-extended.auto";
-const AUTO_FILE = "cria-file-preview.autoFile";
-const AUTO_PANE = "cria-file-preview.autoPane";
-const AUTO_EXTS = {
+const FILTER_KEY = "cria-files-extended.filter";
+const FILTER_EXTS = {
   image: new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "tiff", "heic"]),
   pdf: new Set(["pdf", "pptx", "ppt"]),
   html: new Set(["html", "htm", "xhtml"]),
   md: new Set(["md", "markdown", "mdx"]),
   av: new Set(["mp3", "m4a", "aac", "wav", "aif", "aiff", "flac", "ogg", "oga", "opus", "caf", "alac", "wma", "mp4", "m4v", "mov", "mkv", "webm", "avi"]),
 };
-const META_FILES = new Set(["STATUS.md", "AGENTS.md", "CLAUDE.md", "HANDOFF.md", "README.md", "TODO.md"]);
 
-function loadAutoConfig() {
-  const def = { enabled: false, types: { image: true, pdf: true, html: true, md: true, av: false }, skipMeta: true };
+function loadFilterConfig() {
+  const def = { open: false, types: { image: false, pdf: false, html: false, md: false, av: false } };
   try {
-    const raw = JSON.parse(localStorage.getItem(AUTO_KEY) || "null");
+    const raw = JSON.parse(localStorage.getItem(FILTER_KEY) || "null");
     if (raw && typeof raw === "object") {
-      return { enabled: Boolean(raw.enabled), types: { ...def.types, ...(raw.types || {}) }, skipMeta: raw.skipMeta !== false };
+      return { open: Boolean(raw.open), types: { ...def.types, ...(raw.types || {}) } };
     }
   } catch {}
   return def;
@@ -72,18 +69,9 @@ export default class Files extends View {
     this.overrideDir = null;
     this.activeFile = null;
     this.lastFocusSeq = shared(FOCUS_DIR)?.seq ?? 0;
-    this.mode = (() => {
-      try {
-        const saved = localStorage.getItem(MODE_KEY);
-        if (saved === "tab" || saved === "split-right" || saved === "split-down") return saved;
-      } catch {}
-      return props()?.open || "split-right";
-    })();
+    this.mode = "split-right";
     if (!checking()) setShared(MODE_KEY, this.mode);
-    this.auto = loadAutoConfig();
-    this.autoSince = Math.floor(Date.now() / 1000);
-    this.lastAutoFile = null;
-    this.lastAutoMtime = 0;
+    this.filter = loadFilterConfig();
     // Optional programs some menu actions need; Windows has its own (platform.js).
     const probe = toolProbe(window()?.platform);
     if (probe) cx.spawn(async cx => {
@@ -132,10 +120,54 @@ export default class Files extends View {
     if (!this.root) return;
     const parent = parentOf(this.root.replace(/\/+$/, "")) || "/";
     if (parent === this.root) return;
-    const space = spaces().find((s) => s.active);
-    this.overrideDir = { cwd: parent, on: this.on, space: space?.id ?? null };
+    this.navigateToDir(parent, cx);
+  }
+
+  navigateToDir(dir, cx) {
+    if (!dir || dir === this.root) return;
+    if (this.baseCwd && dir === this.baseCwd) {
+      this.overrideDir = null;
+    } else {
+      const space = spaces().find((s) => s.active);
+      this.overrideDir = { cwd: dir, on: this.on, space: space?.id ?? null };
+    }
     this.refresh(cx);
     cx.notify();
+  }
+
+  breadcrumbs() {
+    if (!this.root) return [];
+    const raw = this.root.length > 1 ? this.root.replace(/\/+$/, "") : this.root;
+    const h = !this.on ? (home?.() || "").replace(/\/+$/, "") : "";
+    const list = [];
+    if (h && (raw === h || raw.startsWith(h + "/"))) {
+      list.push({ label: "~", path: h });
+      const rest = raw.slice(h.length).replace(/^\/+/, "");
+      let acc = h;
+      for (const seg of rest ? rest.split("/") : []) {
+        acc = `${acc}/${seg}`;
+        list.push({ label: seg, path: acc });
+      }
+    } else if (raw.startsWith("/")) {
+      list.push({ label: "/", path: "/" });
+      const rest = raw.replace(/^\/+/, "");
+      let acc = "";
+      for (const seg of rest ? rest.split("/") : []) {
+        acc = `${acc}/${seg}`;
+        list.push({ label: seg, path: acc });
+      }
+    } else {
+      const parts = raw.split(/[\\/]+/).filter(Boolean);
+      let acc = "";
+      for (let i = 0; i < parts.length; i++) {
+        acc = i === 0 ? parts[i] : `${acc}/${parts[i]}`;
+        list.push({ label: parts[i], path: acc });
+      }
+    }
+    if (list.length <= 4) return list;
+    const tail = list.slice(-3);
+    const parentOfTail = list[list.length - 4]?.path || list[0].path;
+    return [list[0], { label: "…", path: parentOfTail, ellipsis: true }, ...tail];
   }
 
   key() { return JSON.stringify(this.location()); }
@@ -204,7 +236,6 @@ export default class Files extends View {
         }
         if (!this.current(context)) return;
         this.marks = marks; this.top = top?.code === 0 ? top.stdout.trim() : null; this.error = null; this.watch(cwd, cx);
-        if (this.auto.enabled && !on) this.checkAutoPreview(cwd, cx);
       } catch (e) { if (this.current(context)) this.error = String(e); }
       finally {
         if (this.context === context) {
@@ -305,10 +336,10 @@ export default class Files extends View {
 
   // A file already open in a preview is shown there; otherwise a new preview opens and,
   // once it appears in panes(), it is recorded for next time.
-  preview(file, on, isAuto = false) {
+  preview(file, on) {
     const livePanes = panes() ?? [];
     const currentTab = focused()?.tab || spaces()?.find((s) => s.active)?.tabs?.find((t) => t.active)?.id || null;
-    const mode = this.mode || props()?.open || "split-right";
+    const mode = "split-right";
     const dir = parentOf(file);
     const space = spaces().find((s) => s.active);
     this.activeFile = file;
@@ -321,34 +352,16 @@ export default class Files extends View {
       ? livePanes.find((p) => p.mod === "cria-file-preview" && p.tab === currentTab)
       : livePanes.find((p) => p.mod === "cria-file-preview");
     if (inTab) {
-      setShared(REQUEST, { pane: inTab.pane, tab: inTab.tab, file, on, auto: isAuto, seq: Date.now() });
-      if (!isAuto) {
-        try { run("pane.focus", { pane: inTab.pane }); } catch {}
-      }
+      setShared(REQUEST, { pane: inTab.pane, tab: inTab.tab, file, on, auto: false, seq: Date.now() });
+      try { run("pane.focus", { pane: inTab.pane }); } catch {}
       return;
     }
 
-    if (mode === "split-right" || mode === "split-down") {
-      const basePane = (currentTab
-        ? (livePanes.find((p) => p.tab === currentTab && p.terminal) || livePanes.find((p) => p.tab === currentTab))
-        : null)?.pane || null;
-      const [command, args] = openCommand({ file, on, mode, pane: basePane, tab: currentTab, auto: isAuto });
-      try { run(command, args); } catch (e) { failed("open the file")(e); }
-      return;
-    }
-
-    const previews = new Set(livePanes.filter((p) => p.mod === "cria-file-preview").map((p) => p.pane));
-    const pane = shownIn(shared(OPEN), shared(MOVED), file, on, previews);
-    const id = previewId(file, on), [command, args] = pane ? ["pane.focus", { pane }] : openCommand({ file, on, mode, tab: currentTab, auto: isAuto });
-    if (!pane) this.pendingPreviews.set(id, { before: previews, renders: 0 });
-    try { run(command, args); } catch (e) { this.pendingPreviews.delete(id); failed("open the file")(e); }
-  }
-
-  toggleMode(cx) {
-    this.mode = this.mode === "tab" ? "split-right" : "tab";
-    try { localStorage.setItem(MODE_KEY, this.mode); } catch {}
-    if (!checking()) setShared(MODE_KEY, this.mode);
-    cx.notify();
+    const basePane = (currentTab
+      ? (livePanes.find((p) => p.tab === currentTab && p.terminal) || livePanes.find((p) => p.tab === currentTab))
+      : null)?.pane || null;
+    const [command, args] = openCommand({ file, on, mode, pane: basePane, tab: currentTab, auto: false });
+    try { run(command, args); } catch (e) { failed("open the file")(e); }
   }
 
   recordNewPreviews() {
@@ -380,7 +393,7 @@ export default class Files extends View {
   }
 
   stepActiveFile(delta) {
-    const list = (this.entries.get("") ?? []).filter((e) => !e.dir).map((e) => `${this.root}/${e.name}`);
+    const list = (this.entries.get("") ?? []).filter((e) => !e.dir && this.matchesFilter(e.name)).map((e) => `${this.root}/${e.name}`);
     if (list.length < 2) return false;
     const idx = this.activeFile ? list.indexOf(this.activeFile) : -1;
     const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
@@ -620,75 +633,52 @@ export default class Files extends View {
           .child(it.label)));
   }
 
-  saveAuto() {
-    try { localStorage.setItem(AUTO_KEY, JSON.stringify(this.auto)); } catch {}
+  saveFilter() {
+    try { localStorage.setItem(FILTER_KEY, JSON.stringify(this.filter)); } catch {}
   }
 
-  toggleAuto(cx) {
-    this.auto.enabled = !this.auto.enabled;
-    if (this.auto.enabled) {
-      this.autoSince = Math.floor(Date.now() / 1000) - 2;
-      this.lastAutoFile = null;
-      this.lastAutoMtime = 0;
-    }
-    this.saveAuto();
+  activeFilterTypes() {
+    return Object.entries(this.filter.types).filter(([, on]) => Boolean(on)).map(([k]) => k);
+  }
+
+  isFilterActive() {
+    return this.filter.open && this.activeFilterTypes().length > 0;
+  }
+
+  toggleFilter(cx) {
+    this.filter.open = !this.filter.open;
+    this.saveFilter();
     cx.notify();
   }
 
-  toggleAutoType(key, cx) {
-    if (key === "skipMeta") this.auto.skipMeta = !this.auto.skipMeta;
-    else this.auto.types[key] = !this.auto.types[key];
-    this.saveAuto();
+  toggleFilterType(key, cx) {
+    this.filter.types[key] = !this.filter.types[key];
+    this.saveFilter();
     cx.notify();
   }
 
-  autoMatch(path) {
-    const name = baseName(path);
-    if (this.auto.skipMeta && META_FILES.has(name)) return false;
+  clearFilter(cx) {
+    for (const k of Object.keys(this.filter.types)) this.filter.types[k] = false;
+    this.saveFilter();
+    cx.notify();
+  }
+
+  matchesFilter(name) {
+    if (!this.isFilterActive()) return true;
     const dot = name.lastIndexOf(".");
     if (dot <= 0) return false;
     const ext = name.slice(dot + 1).toLowerCase();
-    for (const [k, set] of Object.entries(AUTO_EXTS)) {
-      if (this.auto.types[k] && set.has(ext)) return true;
+    for (const [k, set] of Object.entries(FILTER_EXTS)) {
+      if (this.filter.types[k] && set.has(ext)) return true;
     }
     return false;
-  }
-
-  checkAutoPreview(root, cx) {
-    const script = 'find "$1" -maxdepth 4 -type f -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/backups/*" -not -path "*/.cache/*" -print0 2>/dev/null | xargs -0 stat -f "%m\t%N" 2>/dev/null | sort -rn | head -n 30';
-    cx.spawn(async () => {
-      const r = await exec("sh", ["-c", script, "auto", root]).catch(() => null);
-      if (!r || r.code !== 0 || !this.auto.enabled) return;
-      for (const line of r.stdout.split(/\r?\n/)) {
-        const tab = line.indexOf("\t");
-        if (tab < 0) continue;
-        const mtime = Number(line.slice(0, tab)), path = line.slice(tab + 1);
-        if (!mtime || mtime < this.autoSince) break;
-        if (!this.autoMatch(path)) continue;
-        if (path === this.lastAutoFile && mtime <= this.lastAutoMtime) return;
-        this.lastAutoFile = path;
-        this.lastAutoMtime = mtime;
-        setShared(AUTO_FILE, path);
-        const mode = this.mode || props()?.open || "split-right";
-        if (mode === "split-right" || mode === "split-down") {
-          this.preview(path, null, true);
-          return;
-        }
-        const livePanes = panes() ?? [];
-        const autoPaneId = shared(AUTO_PANE);
-        const hasAuto = livePanes.some((p) => (autoPaneId && p.pane === autoPaneId) || (p.mod === "cria-file-preview" && p.props?.auto));
-        if (!hasAuto) {
-          await run("tab.new", { name: "Auto Preview", mod: "cria-file-preview", props: { file: path, on: null, auto: true } });
-        }
-        return;
-      }
-    });
   }
 
   rows(prefix, depth, out, t) {
     if (out.length >= TOTAL || depth > 40) return out;
     for (const entry of this.entries.get(prefix) ?? []) {
       if (out.length >= TOTAL) break;
+      if (!entry.dir && !this.matchesFilter(entry.name)) continue;
       const path = prefix ? `${prefix}/${entry.name}` : entry.name, open = this.folders.has(path), mark = this.marks[`${this.root}/${path}`];
       const fullPath = `${this.root}/${path}`;
       const isActive = Boolean(!entry.dir && this.activeFile && this.activeFile === fullPath);
@@ -714,65 +704,84 @@ export default class Files extends View {
     if (this.key() !== this.context?.key) this.refresh(cx);
     if (this.pendingPreviews.size) this.recordNewPreviews();
     const t = theme(), menu = this.menu;
+    const canGoUp = Boolean(!this.file && this.root && (parentOf(this.root.replace(/\/+$/, "")) || "/") !== this.root);
+    const canGoHome = Boolean(!this.file && this.root && this.baseCwd && this.root !== this.baseCwd);
+    const activeTypes = this.activeFilterTypes();
+    const renderedRows = !this.file ? this.rows("", 0, [], t) : [];
     return v_flex().id("files").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .track_focus(this.menuFocus).on_key_down((e, cx) => this.menuKey(e, cx))
       .on_mouse_down("right", (e, cx) => this.openMenu(e, cx))
       .child(h_flex().w_full().h(42).flex_none().flex_shrink_0().px(14).gap(6).items_center().border_b(1).border_color(t.border)
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).flex_none().cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child(div().flex_none().font_semibold().child("Files"))
-        .when(Boolean(!this.file && this.root && this.baseCwd && this.root !== this.baseCwd), el => el
+        .when(canGoUp, el => el
           .child(div().id("files-up-dir").flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
             .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
             .tooltip("回上一層目錄")
-            .on_click((_e, cx) => this.goParentDir(cx)).child("↑"))
+            .on_click((_e, cx) => this.goParentDir(cx)).child("↑")))
+        .when(canGoHome, el => el
           .child(div().id("files-home-dir").flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
             .bg(t.raised).text_color(t.accent).hover(s => s.bg(t.hover).text_color(t.foreground))
             .tooltip(`返回專案根目錄 (${baseName(this.baseCwd)})`)
             .on_click((_e, cx) => this.resetToBaseDir(cx)).child("⌂")))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim)
-          .tooltip(this.root || "")
-          .child(this.file ?? (this.root ? baseName(this.root) : "")))
-        .child(
-          div().id("files-mode-toggle").flex_none().flex_shrink_0().px(8).py(3).rounded(5).cursor_pointer().text_size(11).font_semibold()
-            .bg(this.mode !== "tab" ? t.selected : t.raised)
-            .text_color(this.mode !== "tab" ? t.foreground : t.muted)
+          .child(this.file ?? ""))
+        .when(!this.file, el => el.child(
+          div().id("files-filter-toggle").flex_none().flex_shrink_0().px(8).py(3).rounded(5).cursor_pointer().text_size(11).font_semibold()
+            .bg(this.filter.open ? t.accent : t.raised)
+            .text_color(this.filter.open ? t.background : t.muted)
             .hover(s => s.opacity(0.88))
-            .tooltip(this.mode !== "tab" ? "目前：並排預覽（不蓋住對話框，共用同一預覽框）。點擊改為開新分頁" : "目前：開新分頁預覽。點擊改為並排預覽")
-            .on_click((_e, cx) => this.toggleMode(cx))
-            .child(this.mode !== "tab" ? "並排" : "分頁"))
-        .when(!this.on, el => el.child(
-          div().id("files-auto-toggle").flex_none().flex_shrink_0().px(8).py(3).rounded(5).cursor_pointer().text_size(11).font_semibold()
-            .bg(this.auto.enabled ? t.accent : t.raised)
-            .text_color(this.auto.enabled ? t.background : t.muted)
-            .hover(s => s.opacity(0.88))
-            .tooltip(this.auto.enabled ? "關閉自動預覽" : "開啟自動預覽：資料夾有新產出檔時自動更新預覽分頁")
-            .on_click((_e, cx) => this.toggleAuto(cx))
-            .child("Auto"))))
-      .when(this.auto.enabled && !this.on && !this.file, el => {
+            .tooltip(this.filter.open ? "收合篩選並顯示全部檔案" : "依檔案類型篩選下方清單")
+            .on_click((_e, cx) => this.toggleFilter(cx))
+            .child(this.filter.open && activeTypes.length ? `篩選 (${activeTypes.length})` : "篩選"))))
+      .when(this.filter.open && !this.file, el => {
         const chip = (k, label) => {
-          const on = k === "skipMeta" ? this.auto.skipMeta : Boolean(this.auto.types[k]);
-          return div().id(`files-auto-${k}`).flex_none().px(7).py(2).rounded(5).cursor_pointer().text_size(11)
+          const on = Boolean(this.filter.types[k]);
+          return div().id(`files-filter-${k}`).flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
             .bg(on ? t.selected : t.chrome).text_color(on ? t.foreground : t.dim)
             .hover(s => s.bg(t.hover).text_color(t.foreground))
-            .on_click((_e, cx) => this.toggleAutoType(k, cx))
+            .on_click((_e, cx) => this.toggleFilterType(k, cx))
             .child(`${on ? "✓ " : ""}${label}`);
         };
-        return el.child(v_flex().id("files-auto-filters").w_full().flex_none().flex_shrink_0().px(10).py(6).gap(5).border_b(1).border_color(t.border).bg(t.surface)
-          .child(h_flex().w_full().gap(5).items_center()
+        const isAll = activeTypes.length === 0;
+        return el.child(h_flex().id("files-filter-bar").w_full().flex_none().flex_shrink_0().px(10).py(6).gap(4).items_center().justify_between().border_b(1).border_color(t.border).bg(t.surface)
+          .child(h_flex().gap(4).items_center()
             .child(chip("image", "圖片"))
             .child(chip("pdf", "PDF/PPT"))
             .child(chip("html", "HTML"))
             .child(chip("md", "MD"))
             .child(chip("av", "影音")))
-          .child(h_flex().w_full().gap(5).items_center().justify_between()
-            .child(chip("skipMeta", "略過系統MD"))
-            .child(div().id("files-auto-off").flex_none().px(7).py(2).rounded(5).cursor_pointer().text_size(11)
-              .bg(t.chrome).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
-              .on_click((_e, cx) => this.toggleAuto(cx))
-              .child("關閉 Auto"))));
+          .child(div().id("files-filter-all").flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
+            .bg(isAll ? t.selected : t.chrome).text_color(isAll ? t.foreground : t.muted)
+            .hover(s => s.bg(t.hover).text_color(t.foreground))
+            .tooltip("顯示全部檔案")
+            .on_click((_e, cx) => this.clearFilter(cx))
+            .child("全部")));
       })
-      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
-        .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))
+      .when(Boolean(!this.file && this.root), el => {
+        const crumbs = this.breadcrumbs();
+        const items = [];
+        crumbs.forEach((c, i) => {
+          const isLast = i === crumbs.length - 1;
+          if (i > 0) {
+            items.push(div().flex_none().text_color(t.dim).text_size(11).child("›"));
+          }
+          items.push(
+            div().id(`files-crumb-${i}`).px(4).py(1).rounded(4).text_size(11.5)
+              .when(isLast, node => node.min_w(0).truncate().font_semibold().text_color(t.foreground))
+              .when(!isLast, node => node.flex_none().cursor_pointer().text_color(t.muted)
+                .hover(s => s.bg(t.hover).text_color(t.foreground))
+                .on_click((_e, cx) => this.navigateToDir(c.path, cx)))
+              .tooltip(c.path)
+              .child(c.label)
+          );
+        });
+        return el.child(h_flex().id("files-breadcrumbs").w_full().flex_none().flex_shrink_0().px(10).py(5).gap(2).items_center().border_b(1).border_color(t.border).bg(t.chrome)
+          .tooltip(this.root)
+          .children(items));
+      })
+      .when(!this.file, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(renderedRows)
+        .when(Boolean(this.error) || !renderedRows.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.isFilterActive() ? "此資料夾沒有符合篩選條件的檔案" : this.root ? "No files" : "No folder"))))
         .when(this.limited, el => el.child(div().p(8).text_size(11).text_color(t.dim).child("File list limited to 500 entries per folder and 5,000 total")))
         .when(this.expandCapped, el => el.child(div().p(8).text_size(11).text_color(t.dim).child(`Expand all stopped at ${EXPAND_LIMIT} folders`)))))
       .when(Boolean(this.file), el => el.child(this.code ? Editor.new(this.code).flex_1().min_h(0) : div().p(12).text_color(t.dim).child(this.fileError || "Loading file…")))
