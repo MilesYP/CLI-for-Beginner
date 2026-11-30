@@ -83,6 +83,14 @@ const SORTS = [
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
+const AVATAR_COLORS = {
+  ansi6: "#22a99a",
+  ansi3: "#e3814f",
+  ansi4: "#5b8def",
+  ansi5: "#8b7cf6",
+  ansi2: "#3fae6a",
+  ansi1: "#d9649a",
+};
 
 // PR-12, INS-4 and PLAT-work, also after a folder such as feature/INS-4: capitals
 // need nothing more, while lower case needs a number so herdr-mods is no prefix.
@@ -420,7 +428,7 @@ export class Agents {
     const view = opts.view ?? this.readView();
     setAgentOrder(view.list.map((a) => a.address));
     const rows = view.collapsed
-      ? view.list.flatMap((a, i) => this.agentWithSubs(a, i, view, t))
+      ? view.groups.flatMap((group, index) => this.railGroupRows(group, index, view, t))
       : view.groups.flatMap((group, index) => this.groupRows(group, index, view, t));
 
     return v_flex()
@@ -440,12 +448,13 @@ export class Agents {
           .id("ag-list")
           .flex_1()
           .min_h(0)
-          .px(view.collapsed ? 0 : 8)
+          .px(view.collapsed ? 4 : 8)
+          .py(view.collapsed ? 4 : 0)
+          .gap(view.collapsed ? 2 : 0)
           .overflow_y_scrollbar()
           .mode("always")
           .children(rows),
       )
-      .when(view.collapsed, (el) => el.child(this.expandRow(t)))
       .when(Boolean(this.menu), (el) =>
         el.child(
           Popup.new("ag-ctx-menu-anchor", div().size(0))
@@ -733,22 +742,80 @@ export class Agents {
   }
 
   agentWithSubs(a, i, view, t) {
-    if (view.collapsed) return [this.railRow(a, i, t)];
+    if (view.collapsed) return [this.railRow(a, i, view, t)];
     const subs = this.tree(view.all, a.address);
     const row = this.agentRow(a, subs, view, t);
     if (this.folded.has(a.address)) return [row];
     return [row, ...subs.map((s) => this.subRow(t, s, view.shown, view.byPriority))];
   }
 
-  railRow(a, i, t) {
+  railGroupRows(group, index, view, t) {
+    const members = this.folded.has(group.id)
+      ? []
+      : group.members.map((a, i) => this.railRow(a, i, view, t));
+    return [this.railGroupHeader(group, index, t), ...members];
+  }
+
+  railGroupHeader(group, index, t) {
+    const folded = this.folded.has(group.id);
+    const spaceId = group.members[0]?.space;
+    const colors = shared("space.colors") ?? {};
+    const colorKey = spaceId ? (colors[spaceId] ?? "ansi6") : null;
+    const fill = colorKey ? (colorKey.startsWith("#") ? colorKey : (AVATAR_COLORS[colorKey] ?? t[colorKey])) : t.raised;
+    const letter = [...(group.label || "?")][0]?.toUpperCase() ?? "?";
+    return h_flex()
+      .id(`rail-grp-${group.id}`)
+      .h(24)
+      .px(4)
+      .mt(index > 0 ? 4 : 0)
+      .flex_none()
+      .rounded(6)
+      .items_center()
+      .justify_between()
+      .gap(4)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(`${group.label} (${group.members.length})`)
+      .on_click((_e, cx) => this.toggleFold(group.id, cx))
+      .child(
+        h_flex()
+          .items_center()
+          .gap(4)
+          .child(Icon(folded ? "chevron-right" : "chevron-down", 10).text_color(t.dim))
+          .child(
+            h_flex()
+              .size(15)
+              .flex_none()
+              .rounded(4)
+              .bg(fill)
+              .items_center()
+              .justify_center()
+              .text_size(9.5)
+              .font_bold()
+              .text_color("#ffffff")
+              .child(letter),
+          ),
+      )
+      .child(div().text_size(10.5).text_color(t.dim).child(String(group.members.length)));
+  }
+
+  railRow(a, _i, view, t) {
+    const pic = icon(a.program, 16, t.foreground);
+    const name = this.rowName(a, view.label(a));
+    const tip = a.space_name ? `${name} · ${a.space_name}` : name;
     return h_flex()
       .id(`ag-${a.address}`)
-      .h(26)
-      .px(8)
+      .h(28)
+      .px(6)
       .flex_none()
+      .rounded(7)
       .items_center()
+      .justify_between()
       .gap(4)
-      .hover((s) => s.bg(t.hover))
+      .cursor_pointer()
+      .when(a.focused, (el) => el.bg(t.selected))
+      .when(!a.focused, (el) => el.hover((s) => s.bg(t.hover)))
+      .tooltip(tip)
       .on_mouse_down("right", () => {
         this.pressed = a;
       })
@@ -757,13 +824,18 @@ export class Agents {
         run("pane.focus", { pane: a.pane });
       })
       .child(
-        div()
-          .flex_1()
-          .min_w(0)
-          .whitespace_nowrap()
-          .text_right()
-          .text_color(t.muted)
-          .child(String(i + 1)),
+        pic ??
+          h_flex()
+            .size(16)
+            .flex_none()
+            .rounded(4)
+            .bg(t.raised)
+            .items_center()
+            .justify_center()
+            .text_size(9.5)
+            .font_bold()
+            .text_color(t.muted)
+            .child([...(a.program?.name || name || "?")][0]?.toUpperCase() ?? "?"),
       )
       .child(
         h_flex()

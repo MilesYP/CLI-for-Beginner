@@ -42,7 +42,10 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "workspace-chrome"
+            "mod": "better-sidebar",
+            "props": {
+              "view": "brand"
+            }
           }
         },
         {

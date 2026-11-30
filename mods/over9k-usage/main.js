@@ -25,7 +25,7 @@
 // (accountUuid in ~/.claude.json), as a computer's sessions each save their own (further()). Over9k's Options › Usage (shared "sidebar.options": usage,
 // usageClaude, usageCodex, usageGemini) hides the section or a service.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, home, appHome, run, shared, setShared, layout, notify, readTextFile, machines } from "herdr";
 
@@ -36,7 +36,11 @@ function inLayout() {
   const find = (n) => n && (n.id === BLOCK && n.content?.mod === "over9k-usage" ? n : (n.children ?? []).map(find).find(Boolean));
   return Boolean(find(layout()));
 }
-const ROW = 28, LIMIT = 20, TABS = 26, GRAPH = 72;
+function sidebarNarrow() {
+  const find = (n) => n && (n.id === "sidebar" ? n : (n.children ?? []).map(find).find(Boolean));
+  return (find(layout())?.size?.px ?? Infinity) < 160;
+}
+const ROW = 28, COMPACT_ROW = 22, LIMIT = 20, TABS = 26, GRAPH = 72;
 
 const CODEX = `f=$(ls -t "$HOME"/.codex/sessions/*/*/*/*.jsonl 2>/dev/null | head -n 1); [ -n "$f" ] || exit 0
 grep -o '"rate_limits":{.*' "$f" | tail -n 1 | sed 's/^"rate_limits"://' | jq -c '{plan: .plan_type, primary, secondary}' 2>/dev/null`;
@@ -227,7 +231,12 @@ export default class Usage extends View {
   // The block's height: every row, plus the open ones' limits.
   fit() {
     if (!inLayout()) return;
-    const h = this.services.length ? 6 + this.services.reduce((n, s) => n + ROW + (this.open.has(s.key) ? (s.days ? TABS + GRAPH + Math.max(1, spendIn(s.days, this.period(s).days).models.length) * LIMIT : Math.max(1, s.limits?.length ?? 0) * LIMIT) + 4 : 0), 0) : 0;
+    const narrow = sidebarNarrow();
+    const h = this.services.length
+      ? narrow
+        ? 8 + this.services.length * COMPACT_ROW
+        : 6 + this.services.reduce((n, s) => n + ROW + (this.open.has(s.key) ? (s.days ? TABS + GRAPH + Math.max(1, spendIn(s.days, this.period(s).days).models.length) * LIMIT : Math.max(1, s.limits?.length ?? 0) * LIMIT) + 4 : 0), 0)
+      : 0;
     if (h !== this.height) { this.height = h; run("layout.resize", { id: BLOCK, px: h }); }
   }
 
@@ -265,6 +274,18 @@ export default class Usage extends View {
 
   color(t, used) {
     return used >= 80 ? t.ansi1 : used >= 50 ? t.ansi3 : t.ansi2;
+  }
+
+  serviceIcon(s, size, t) {
+    if (s.key === "claude-credit") {
+      return h_flex().size(size).flex_none().rounded(4).bg(t.raised).items_center().justify_center()
+        .text_size(Math.max(9, size - 4)).font_bold().text_color(t.accent).child("$");
+    }
+    const svc = s.service ?? s.key;
+    if (svc === "claude") return image("icons/claude.svg").w(size).h(size).flex_none();
+    if (svc === "codex") return image("icons/codex.svg").w(size).h(size).flex_none();
+    if (svc === "gemini") return svg("icons/gemini.svg").size(size).flex_none().text_color("#a78bfa");
+    return null;
   }
 
   // Claude's limits only reach a status line: on its own, this mod offers to turn
@@ -319,6 +340,35 @@ export default class Usage extends View {
     const o = JSON.stringify(shared("sidebar.options") ?? {});
     if (o !== this.seenOptions) { this.seenOptions = o; this.pick(); }
     if (!inLayout()) return this.strip(t, cx);
+    const narrow = sidebarNarrow();
+    if (narrow !== this.lastNarrow) {
+      this.lastNarrow = narrow;
+      cx.timer.after(1, () => this.fit());
+    }
+    if (narrow) {
+      return v_flex().w_full().py(4).px(6).border_t(1).border_color(t.border).bg(t.chrome).text_size(11)
+        .children(this.services.map((s) => {
+          const top = this.headline(s);
+          const p = s.days && this.period(s), sum = s.days && spendIn(s.days, p.days);
+          const hasBal = Boolean(s.days) && s.balance != null;
+          const rem = hasBal ? Math.max(0, s.balance - (s.spentSince ?? 0)) : null;
+          const val = s.days ? (hasBal ? `$${Math.round(rem)}` : money(sum.total)) : top ? `${Math.round(top.used)}%` : "";
+          const valColor = s.days
+            ? (hasBal && rem <= 5 ? t.ansi1 : hasBal ? t.ansi2 : t.foreground)
+            : top ? this.color(t, top.used) : t.muted;
+          const tip = s.days
+            ? (hasBal
+              ? `${s.name}：剩餘 ${money(rem)}（起始 ${money(s.balance)}）`
+              : `${s.name} (${p.label})：${money(sum.total)}`)
+            : [`${s.name}${s.plan ? ` (${s.plan})` : ""}`, ...(s.limits ?? []).map((l) => `${l.label}: ${Math.round(l.used)}%${l.left != null ? ` · ${left(l.left)}` : ""}`)].join("\n");
+          const ic = this.serviceIcon(s, 14, t);
+          return h_flex().id(`usage-compact-${s.key}`).h(COMPACT_ROW).px(4).gap(4).items_center().justify_between().rounded(4)
+            .hover((x) => x.bg(t.hover))
+            .tooltip(tip)
+            .child(ic ?? div().text_color(t.muted).child(s.name.slice(0, 1)))
+            .child(div().flex_none().font_semibold().text_color(valColor).child(val));
+        }));
+    }
     const dim = (s) => div().text_size(11).text_color(t.dim).child(s);
     return v_flex().w_full().pt(3).px(10).border_t(1).border_color(t.border).bg(t.chrome).text_size(12.5)
       .children(this.services.map((s, i) => {
@@ -338,6 +388,7 @@ export default class Usage extends View {
             // Name and plan shrink too (the name is cut) once the reset time is gone,
             // so the right side never moves.
             .child(h_flex().min_w(0).flex_shrink(1).gap(6).items_center().overflow_hidden()
+              .when(Boolean(this.serviceIcon(s, 14, t)), (el) => el.child(this.serviceIcon(s, 14, t)))
               .child(div().min_w(0).truncate().text_color(t.muted).child(s.name))
               .when(Boolean(s.plan), (el) => el.child(div().flex_shrink_0().px(5).py(1).rounded(4).bg(t.raised).text_size(10.5).text_color(t.accent).child(s.plan)))
               .when(Boolean(s.where), (el) => el.child(dim(s.where).min_w(0).truncate())))

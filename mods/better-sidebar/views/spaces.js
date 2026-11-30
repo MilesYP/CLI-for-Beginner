@@ -1,6 +1,6 @@
 // The spaces list: right-aligned branches, nested worktrees and a PR status line.
 // Repository facts follow each space's first terminal.
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import {
   spaces,
@@ -22,6 +22,7 @@ import { spaceFolder, checkoutKey, readCheckout } from "../git/checkouts.js";
 import { loadSettings, duration } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
 import { findNode } from "./find-node.js";
+import { toggleSidebar } from "./brand.js";
 import { TEXT, Icon, IconButton, Badge, Rail, Menu, MenuLabel, MenuOption } from "./ui.js";
 
 // How the spaces list is ordered, picked from the menu beside New space and kept in shared
@@ -1046,24 +1047,58 @@ export class Spaces {
       .child([...w.name][0]?.toUpperCase() ?? "?");
   }
 
-  compact({ w, i }, t) {
-    const badge = this.prBadge(w, t, true);
+  compact({ w }, t) {
+    const hovered = this.hoveredSpace === w.id;
+    const estWidth = [...(w.name ?? "")].reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? 11 : 6.4), 0);
+    const shift = Math.max(0, Math.ceil(estWidth - 34));
+    const shouldScroll = hovered && shift > 4;
     return h_flex()
       .id(`space-${w.id}`)
-      .h(26)
+      .h(30)
+      .px(5)
       .flex_none()
-      .justify_center()
-      .gap(4)
-      .when(w.active, (el) => el.bg(t.raised))
-      .hover((s) => s.bg(t.hover))
+      .rounded(7)
+      .items_center()
+      .gap(5)
+      .cursor_pointer()
+      .when(w.active, (el) => el.bg(t.selected))
+      .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
+      .tooltip(w.name)
+      .on_hover((on, cx) => {
+        if (on) this.hoveredSpace = w.id;
+        else if (this.hoveredSpace === w.id) this.hoveredSpace = null;
+        cx.notify();
+      })
+      .on_mouse_down("right", () => this.menu(w))
       .on_click(() => run("space.select", { id: w.id }))
+      .child(this.avatar(w, t))
       .child(
-        div()
-          .text_color(w.active ? t.foreground : t.muted)
-          .child(String(i + 1)),
-      )
-      .when(Boolean(badge), (el) => el.child(badge))
-      .when(!badge, (el) => el.child(div().text_color(tone(t, w.status)).child(glyph(w.status))));
+        shouldScroll
+          ? div()
+              .relative()
+              .flex_1()
+              .min_w(0)
+              .h(16)
+              .overflow_hidden()
+              .child(
+                div()
+                  .absolute()
+                  .top(0)
+                  .left(0)
+                  .whitespace_nowrap()
+                  .text_size(11)
+                  .text_color(w.active ? t.foreground : t.muted)
+                  .loop("left", { from: 0, to: -shift, period: Math.max(2200, Math.round(shift * 45)) })
+                  .child(w.name),
+              )
+          : div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_size(11)
+              .text_color(w.active ? t.foreground : t.muted)
+              .child(w.name),
+      );
   }
 
   // Share avatar colors with Herdr's own space menus. Do this during data
@@ -1165,6 +1200,31 @@ export class Spaces {
   }
 
   header(t, collapsed) {
+    if (collapsed) {
+      const btn = (id, iconPath, tip, action) =>
+        div()
+          .id(id)
+          .size(26)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(6)
+          .cursor_pointer()
+          .text_color(t.muted)
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip(tip)
+          .on_click(action)
+          .child(svg(iconPath).size(15));
+      return h_flex()
+        .h(34)
+        .px(6)
+        .gap(4)
+        .items_center()
+        .justify_center()
+        .child(btn("rail-search", "mods/workspace-chrome/search.svg", "搜尋", () => run("mod.open", { name: "picker" })))
+        .child(btn("rail-expand", "mods/workspace-chrome/sidebar.svg", "展開側欄", toggleSidebar));
+    }
     return h_flex()
       .h(31)
       .pl(16)
@@ -1173,8 +1233,8 @@ export class Spaces {
       .justify_between()
       .text_size(TEXT.label)
       .text_color(t.dim)
-      .when(!collapsed, (el) => el.child("Spaces"))
-      .child(this.headerButtons(collapsed));
+      .child("Spaces")
+      .child(this.headerButtons(false));
   }
 
   body(t, collapsed) {
@@ -1184,7 +1244,7 @@ export class Spaces {
       .id("spaces-list")
       .flex_1()
       .min_h(0)
-      .px(8)
+      .px(collapsed ? 4 : 8)
       .pb(14)
       .overflow_y_scrollbar()
       .mode("always")
