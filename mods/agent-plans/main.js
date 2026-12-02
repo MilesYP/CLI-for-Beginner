@@ -20,7 +20,7 @@ function openLink(url) {
   exec(cmd, args).catch(() => {});
 }
 
-const AGENTS = [["claude", "Claude Code"], ["codex", "Codex"]];
+const AGENTS = [["claude", "Claude Code"], ["codex", "Codex"], ["agy", "Antigravity"]];
 const hookScript = () => `${appHome().replace(/\/+$/, "")}/mods/agent-plans/hook/plan.py`;
 const dataDir = () => `${appHome().replace(/\/+$/, "")}/data/agent-plans`;
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
@@ -58,7 +58,7 @@ function ghost(t, id, { icon, iconColor, label, tooltip, spin, onClick }) {
     .child(label);
 }
 
-const appName = (app) => (app === "codex" ? "Codex" : app === "claude-code" ? "Claude" : "Agent");
+const appName = (app) => (app === "codex" ? "Codex" : app === "claude-code" ? "Claude" : app === "antigravity" ? "Antigravity" : "Agent");
 
 export default class AgentPlans extends View {
   init(_props, cx) {

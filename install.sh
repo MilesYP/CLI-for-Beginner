@@ -4,6 +4,7 @@
 # 不會動到 Herdr 內建的 layout 與 mod，也不會改 keys.json。
 #   sh install.sh            安裝或更新
 #   sh install.sh --no-statusline   不碰 ~/.claude/statusline-cat.sh 與 ~/.config/ai-statusline/statusline.sh
+#   sh install.sh --permission-only   只更新權限判定腳本與 Codex 狀態列提供者
 set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -27,6 +28,28 @@ backup() { # $1 = 要備份的路徑
   cp -R "$1" "$BACKUP/"
   echo "  已備份 $(basename "$1") → backups/$STAMP/"
 }
+
+install_statusline_file() {
+  src="$1"
+  dst="$2"
+  target="$HOME/.config/ai-statusline/$dst"
+  backup "$target"
+  cp "$HERE/statusline/$src" "$target.tmp"
+  chmod +x "$target.tmp"
+  mv "$target.tmp" "$target"
+}
+
+install_permission_scripts() {
+  mkdir -p "$HOME/.config/ai-statusline"
+  install_statusline_file permission_mode.py permission_mode.py
+  install_statusline_file permission-guard.py permission-guard.py
+  install_statusline_file codex_statusline.py codex_statusline.py
+}
+
+if [ "${1:-}" = "--permission-only" ]; then
+  install_permission_scripts
+  exit 0
+fi
 
 if [ "${1:-}" = "--codex-preview-only" ]; then
   [ ! -e "$APP/programs.json" ] || cmp -s "$HERE/programs.json" "$APP/programs.json" || {
@@ -54,14 +77,9 @@ echo "  $LAYOUT"
 
 if [ "${1:-}" != "--no-statusline" ]; then
   echo "== 三套 CLI 共用狀態列與權限守門員 (~/.config/ai-statusline)"
-  mkdir -p "$HOME/.config/ai-statusline"
-  for f in "ai-statusline.sh:statusline.sh" "palette.json:palette.json" "codex_statusline.py:codex_statusline.py" "permission-guard.py:permission-guard.py"; do
-    src="${f%%:*}"
-    dst="${f##*:}"
-    cp "$HERE/statusline/$src" "$HOME/.config/ai-statusline/$dst.tmp"
-    chmod +x "$HOME/.config/ai-statusline/$dst.tmp" 2>/dev/null || true
-    mv "$HOME/.config/ai-statusline/$dst.tmp" "$HOME/.config/ai-statusline/$dst"
-  done
+  install_permission_scripts
+  install_statusline_file ai-statusline.sh statusline.sh
+  install_statusline_file palette.json palette.json
   backup "$HOME/.claude/settings.json"
   backup "$HOME/.codex/config.toml"
   backup "$HOME/.codex/AGENTS.md"

@@ -23,13 +23,13 @@ import subprocess
 import sys
 import time
 
+from permission_mode import DEFAULT_MODE, VALID_MODES, resolve_mode
+
 STATE_PATH = os.path.expanduser("~/.cache/over9k/usage/permissions.json")
 AGY_TITLES_PATH = os.path.expanduser("~/.cache/over9k/usage/agy-titles.json")
 AGY_SUMMARIES_DB = os.path.expanduser("~/.gemini/antigravity-cli/conversation_summaries.db")
 AGY_PRESENCE_DIR = os.path.expanduser("~/.gemini/antigravity-cli/presence")
 AGY_HISTORY_PATH = os.path.expanduser("~/.gemini/antigravity-cli/history.jsonl")
-VALID_MODES = ("ask", "safe", "full")
-DEFAULT_MODE = "ask"
 
 READONLY_TOOLS = {
     # agy
@@ -91,18 +91,8 @@ def save_state(state):
 
 
 def get_mode(term_id=None, cwd=None):
-    state = load_state()
-    sessions = state.get("sessions") or {}
     tid = term_id or os.environ.get("HC_TERMINAL_ID") or ""
-    if tid and sessions.get(tid) in VALID_MODES:
-        return sessions[tid]
-    if cwd:
-        real_cwd = os.path.realpath(cwd)
-        for k in (f"cwd:{real_cwd}", f"cwd:{cwd}"):
-            if sessions.get(k) in VALID_MODES:
-                return sessions[k]
-    default = state.get("default")
-    return default if default in VALID_MODES else DEFAULT_MODE
+    return resolve_mode(load_state(), tid, cwd)
 
 
 def set_mode(mode, term_id=None, cwd=None):

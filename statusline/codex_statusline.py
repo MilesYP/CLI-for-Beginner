@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import sys
 
+from permission_mode import DEFAULT_MODE, resolve_mode
+
 
 URI = "ui://ai-statusline/footer"
 PALETTE = Path(__file__).with_name("palette.json")
@@ -41,21 +43,10 @@ def block(value, background, foreground):
 def resolve_perm_mode(raw_cwd):
     try:
         data = json.loads(PERMS_FILE.read_text(encoding="utf-8"))
-        sessions = data.get("sessions") or {}
-        tid = os.environ.get("HC_TERMINAL_ID") or ""
-        if tid and sessions.get(tid) in ("ask", "safe", "full"):
-            return sessions[tid]
-        if raw_cwd:
-            real_cwd = os.path.realpath(raw_cwd)
-            for k in (f"cwd:{real_cwd}", f"cwd:{raw_cwd}"):
-                if sessions.get(k) in ("ask", "safe", "full"):
-                    return sessions[k]
-        d = data.get("default")
-        if d in ("ask", "safe", "full"):
-            return d
+        return resolve_mode(data, os.environ.get("HC_TERMINAL_ID"), raw_cwd)
     except Exception:
         pass
-    return "ask"
+    return DEFAULT_MODE
 
 
 def render(state):

@@ -67,6 +67,7 @@ layout 由 Herdr 0.1.16 內建 `main` 改出（`layouts/estro9k.json`）；內�
 cd ~/Developer/CLI-for-Beginners
 sh install.sh                 # 安裝或更新（可重複執行；舊版先備份到 backups/<時間>/）
 sh install.sh --no-statusline # 不碰 Claude／共用狀態列
+sh install.sh --permission-only # 只更新權限判定與 Codex 狀態列提供者
 sh uninstall.sh               # 切回 main 並移除；資料檔保留
 ```
 
@@ -155,9 +156,11 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 
 ## 各面板注意事項
 
-- **Plan**：要先在面板 ⚙ 裡按 Claude Code／Codex 的 Connect，才會在 `~/.claude/settings.json`（Codex 為 `~/.codex/config.toml`）加 hook，有備份；再按一次移除。只支援 Claude Code 與 Codex。資料在 `~/.config/herdr-app/data/agent-plans/`，一週未更新自動刪。
+- **Plan**：在面板 ⚙ 裡按對應 CLI 的 Connect，即可連接 Claude Code、Codex 或 Antigravity CLI。連接器會備份對應的設定，再按一次可移除。資料在 `~/.config/herdr-app/data/agent-plans/`，一週未更新自動刪。
   - 已連接的 AI 每輪自行判斷是否需要拆步驟。拆步驟時即把工作計畫同步到 Plan，涵蓋調查、規劃、除錯、實作與驗證，並隨進度更新。單純問答可直接回答。若原生任務工具不可用，AI 可用 mod 自帶的 `plan.py set` 和 `plan.py next` 更新面板。
   - 接回 Codex 舊對話時，Plan 會向 Herdr 查詢現行終端。舊終端已關閉時，會依工作目錄與對話資訊重新定位分頁。
+  - Antigravity CLI 透過原生 `update_steps` 更新 Plan。
+- **權限模式**由終端專屬設定優先決定。沒有終端專屬設定時，權限 hook 與 Codex 狀態列會從目前目錄向上查找最近的設定，避免切入子目錄後跳回預設值。
 - **To-do**：清單存在 `~/.local/share/over9k/todos/<專案>.md`，不寫進專案。例外：專案原本就有 `TODO.md` 時，打勾會同步劃掉相同文字那行；在「From TODO.md」刪建議會刪掉那行；開啟某專案的 Sync 會建立 `TODO.md`（並加進 `.git/info/exclude`）。
   - 面板上「Let agents keep these lists → Set up」需要 over9k 的 Options mod（沒安裝），按了只會失敗、不會改任何檔案。若日後要讓 agent 自動記待辦，需另外評估：它會寫 `~/.claude/CLAUDE.md`、`~/.codex/AGENTS.md` 與 hook。
 

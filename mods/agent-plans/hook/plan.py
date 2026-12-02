@@ -530,6 +530,45 @@ def find_id(obj):
     return None
 
 
+AGY_STATUS = {
+    "pending": "pending",
+    "in_progress": "in_progress",
+    "done": "completed",
+    "completed": "completed",
+    "skipped": "completed",
+    "failed": "pending",
+}
+
+
+def from_agy(data, key):
+    event = data.get("hookEventName") or data.get("hook_event_name") or ""
+    session = data.get("conversationId") or data.get("session_id")
+    if event == "PostToolUse":
+        tc = as_obj(data.get("toolCall"))
+        args = as_obj(tc.get("args"))
+        raw_steps = args.get("steps")
+        if not isinstance(raw_steps, list):
+            return
+        steps = []
+        for s in raw_steps:
+            if not isinstance(s, dict):
+                continue
+            text = (s.get("title") or s.get("step") or s.get("text") or "").strip()
+            if not text:
+                continue
+            st = AGY_STATUS.get(str(s.get("status") or "pending").lower(), "pending")
+            steps.append({"text": text, "status": st})
+        if not steps:
+            return
+        old = load(key) or {}
+        title = old.get("title", "") if old.get("session") == session else ""
+        save(key, {"app": "antigravity", "session": session, "source": "update_steps",
+                   "title": title, "steps": steps})
+        return
+    if event == "Stop":
+        return
+
+
 # ---------- connecting hooks ----------
 
 HOOK_CMD = ('P="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/agent-plans/hook/plan.py"; '
@@ -539,6 +578,9 @@ CLAUDE_CFG = os.path.expanduser("~/.claude/settings.json")
 CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 CODEX_CFG = os.path.join(CODEX_HOME, "config.toml")
 CODEX_BEGIN, CODEX_END = "# >>> agent-plans (Herdr Agent Plans)", "# <<< agent-plans"
+AGY_HOME = os.path.expanduser("~/.gemini")
+AGY_CFG = os.path.join(AGY_HOME, "config", "hooks.json")
+AGY_HOOK_NAME = "agent-plans"
 CLAUDE_EVENTS = {"PostToolUse": "ExitPlanMode|TodoWrite|TaskCreate|TaskUpdate", "TaskCreated": None,
                  "TaskCompleted": None, "Stop": None, "UserPromptSubmit": None}
 CODEX_EVENTS = {"Stop": None, "UserPromptSubmit": None, "PostToolUse": "^update_plan$"}
@@ -563,13 +605,48 @@ def write_with_backup(path, text):
     os.replace(tmp, real)
 
 
+def agy_block():
+    """Our named hook entry in ~/.gemini/config/hooks.json."""
+    cmd = HOOK_CMD % "agy"
+    return {
+        "enabled": True,
+        "PostToolUse": [
+            {
+                "matcher": "update_steps",
+                "hooks": [{"type": "command", "command": cmd, "timeout": 5}],
+            }
+        ],
+        "Stop": [{"type": "command", "command": cmd, "timeout": 5}],
+    }
+
+
+def agy_outdated(text):
+    try:
+        cfg = json.loads(text) if text.strip() else {}
+    except Exception:
+        return False
+    return cfg.get(AGY_HOOK_NAME) != agy_block()
+
+
+def agy_set(on):
+    text = read(AGY_CFG)
+    cfg = json.loads(text) if text.strip() else {}
+    if on:
+        cfg[AGY_HOOK_NAME] = agy_block()
+    else:
+        cfg.pop(AGY_HOOK_NAME, None)
+    write_with_backup(AGY_CFG, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+
+
 def hook_status():
-    claude, codex = read(CLAUDE_CFG), read(CODEX_CFG)
+    claude, codex, agy = read(CLAUDE_CFG), read(CODEX_CFG), read(AGY_CFG)
     return {
         "claude": {"present": os.path.isdir(os.path.dirname(CLAUDE_CFG)), "connected": MARK in claude,
                    "outdated": MARK in claude and claude_outdated(claude)},
         "codex": {"present": os.path.isdir(CODEX_HOME), "connected": MARK in codex,
                   "outdated": MARK in codex and codex_split(codex)[0] != codex_block()},
+        "agy": {"present": os.path.isdir(AGY_HOME), "connected": MARK in agy,
+                "outdated": MARK in agy and agy_outdated(agy)},
     }
 
 
@@ -674,11 +751,13 @@ def cli(argv):
     if cmd == "status":
         print(json.dumps(hook_status()))
         return
-    if cmd in ("connect", "disconnect") and len(argv) == 2 and argv[1] in ("claude", "codex"):
+    if cmd in ("connect", "disconnect") and len(argv) == 2 and argv[1] in ("claude", "codex", "agy"):
+        setters = {"claude": (claude_set, CLAUDE_CFG), "codex": (codex_set, CODEX_CFG), "agy": (agy_set, AGY_CFG)}
+        fn, cfg_path = setters[argv[1]]
         try:
-            (claude_set if argv[1] == "claude" else codex_set)(cmd == "connect")
+            fn(cmd == "connect")
         except Exception as e:  # e.g. a broken settings.json: leave the config alone
-            print(json.dumps({**hook_status(), "error": f"{CLAUDE_CFG if argv[1] == 'claude' else CODEX_CFG}: {e}"}))
+            print(json.dumps({**hook_status(), "error": f"{cfg_path}: {e}"}))
             sys.exit(1)
         print(json.dumps(hook_status()))
         return
@@ -755,7 +834,7 @@ def edit_plan(cmd, argv, key):
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else ""
-    if mode in ("codex", "claude"):
+    if mode in ("codex", "claude", "agy"):
         try:
             data = json.loads(sys.stdin.read() or "{}")
             debug_log(mode, data)
@@ -764,6 +843,12 @@ def main():
                 if key:
                     with locked():
                         from_claude(data, key)
+            elif mode == "agy":
+                key = terminal()
+                if key:
+                    with locked():
+                        from_agy(data, key)
+                print("{}")
             elif codex_needs_terminal(data):
                 key = codex_terminal(data)  # hc lookup happens before the lock
                 if key:
@@ -771,6 +856,8 @@ def main():
                         from_codex(data, key)
         except Exception as e:  # a hook must never break the agent
             debug_log(mode + "-error", {"error": repr(e)})
+            if mode == "agy":
+                print("{}")
         sys.exit(0)
     cli(sys.argv[1:])
 
