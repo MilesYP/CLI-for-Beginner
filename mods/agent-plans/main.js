@@ -71,7 +71,7 @@ export default class AgentPlans extends View {
     }
     this.plans = []; this.sig = ""; this.watching = false;
     this.pick = {};   // picked agent per tab
-    this.confirmClear = null;   // plan key whose trash icon waits for a second click
+    this.confirmClear = null;   // pending confirmation for the bottom Clear button
     this.open = {};   // open stage per plan key (null: all folded)
     this.hooks = null;          // plan.py status reply: { claude: {present, connected}, codex: {...} }
     this.hookError = false;     // python3 failed to run
@@ -313,8 +313,7 @@ export default class AgentPlans extends View {
             .child(programIcon(p.agent?.program ?? p.term?.program, 16, t.foreground))
             .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted)
               .child(where ? `${appName(p.app)} · ${where}` : appName(p.app)))
-            .child(this.pill(t, status, p.live))
-            .child(this.trash(t, p)))
+            .child(this.pill(t, status, p.live)))
           .when(Boolean(p.title), (el) => el.child(div().text_size(16).font_semibold().whitespace_normal()
             .line_height(1.3).text_color(t.foreground).child(clip(p.title, 140))))
           .child(h_flex().gap(10).items_center()
@@ -326,24 +325,32 @@ export default class AgentPlans extends View {
       .child(v_flex().gap(6).children(steps.map((s, i) => this.stage(t, p, s, i, openIdx === i, spinning))))
       .child(all ? this.complete(t, p) : h_flex().gap(8).px(4).text_size(12).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(msg ? clip(msg, 90) : ""))
-        .child(div().flex_none().child(`updated ${ago(p.updated ?? 0)}`)));
+        .child(div().flex_none().child(`updated ${ago(p.updated ?? 0)}`))
+        .child(this.clearButton(t, p.key)));
   }
 
-  // Trash icon: the first click asks "Clear?", the second one deletes the plan; 3 s to change your mind.
-  trash(t, p) {
-    const asking = this.confirmClear === p.key;
-    return h_flex().id(`ap-clear-${p.key}`).flex_none().h(22).rounded(6).items_center().justify_center()
-      .cursor_pointer().text_size(12)
-      .when(asking, (el) => el.px(8).bg(t.blocked + "1f").text_color(t.blocked).child("Clear?"))
-      .when(!asking, (el) => el.w(22).text_color(t.dim).hover((st) => st.bg(t.hover).text_color(t.foreground))
-        .child(svg("mods/agent-plans/trash.svg").size(13)))
-      .tooltip(asking ? "Click again to delete this plan" : "Clear plan")
-      .on_click((_e, cx) => {
-        if (asking) return this.clearPlan(cx, p.key);
-        this.confirmClear = p.key;
-        cx.timer.after(3000, (cx) => { if (this.confirmClear === p.key) { this.confirmClear = null; cx.notify(); } });
+  clearButton(t, key) {
+    const asking = this.confirmClear?.key === key && Date.now() < this.confirmClear.expiresAt;
+    return ghost(t, `ap-clear-${key}`, {
+      icon: "mods/agent-plans/trash.svg",
+      iconColor: asking ? t.blocked : undefined,
+      label: asking ? "Clear?" : "Clear",
+      tooltip: asking ? "Click again to delete this plan" : "Clear plan",
+      onClick: (_e, cx) => {
+        if (this.confirmClear?.key === key && Date.now() < this.confirmClear.expiresAt) {
+          return this.clearPlan(cx, key);
+        }
+        const confirmation = { key, expiresAt: Date.now() + 3000 };
+        this.confirmClear = confirmation;
+        cx.timer.after(3000, (cx) => {
+          if (this.confirmClear === confirmation) {
+            this.confirmClear = null;
+            cx.notify();
+          }
+        });
         cx.notify();
-      });
+      },
+    });
   }
 
   // Every stage done: a banner with Clear in place of the activity line.
@@ -352,10 +359,7 @@ export default class AgentPlans extends View {
       .child(svg("mods/agent-plans/check.svg").size(14).flex_none().text_color(t.done))
       .child(div().flex_none().text_color(t.done).font_medium().child("Plan complete"))
       .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(ago(p.updated ?? 0)))
-      .child(ghost(t, `ap-done-clear-${p.key}`, {
-        icon: "mods/agent-plans/trash.svg", label: "Clear", tooltip: "Delete this plan",
-        onClick: (_e, cx) => this.clearPlan(cx, p.key),
-      }));
+      .child(this.clearButton(t, p.key));
   }
 
   empty(t) {

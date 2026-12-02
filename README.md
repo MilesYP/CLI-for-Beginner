@@ -157,6 +157,7 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 ## 各面板注意事項
 
 - **Plan**：在面板 ⚙ 裡按對應 CLI 的 Connect，即可連接 Claude Code、Codex 或 Antigravity CLI。連接器會備份對應的設定，再按一次可移除。資料在 `~/.config/herdr-app/data/agent-plans/`，一週未更新自動刪。
+  - 進行中和已完成的計畫都可從面板底部清除。點 `Clear` 會顯示 `Clear?`，3 秒內再點一次才會刪除目前終端的計畫，逾時會恢復成 `Clear`。清除後可在同一個對話繼續工作，新的計畫會再次出現在面板。
   - 已連接的 AI 每輪自行判斷是否需要拆步驟。拆步驟時即把工作計畫同步到 Plan，涵蓋調查、規劃、除錯、實作與驗證，並隨進度更新。單純問答可直接回答。若原生任務工具不可用，AI 可用 mod 自帶的 `plan.py set` 和 `plan.py next` 更新面板。
   - 接回 Codex 舊對話時，Plan 會向 Herdr 查詢現行終端。舊終端已關閉時，會依工作目錄與對話資訊重新定位分頁。
   - Antigravity CLI 透過原生 `update_steps` 更新 Plan。
