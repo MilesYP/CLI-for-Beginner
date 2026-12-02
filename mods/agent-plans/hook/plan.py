@@ -30,6 +30,7 @@ import json
 import os
 import re
 import shutil
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -68,17 +69,32 @@ def terminal():
 
 
 def codex_terminal(data):
-    """Codex terminal without HC_TERMINAL_ID: Codex runs hooks in a shared background app-server,
-    not in the terminal. Look for live Codex terminals in the same folder; if several, the one
-    whose title matches the thread name. Ambiguous -> None (better no plan than someone else's)."""
+    """Resolve Codex's terminal, including when a resumed thread carries an old address."""
     hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc")
-    run = lambda *a: json.loads(subprocess.run([hc, *a, "--json"], capture_output=True, text=True, timeout=3).stdout)
+    def run(*args):
+        result = subprocess.run([hc, *args, "--json"], capture_output=True, text=True, timeout=3)
+        if result.returncode:
+            return None
+        return json.loads(result.stdout)
+
+    inherited = os.environ.get("HC_TERMINAL_ID")
+    try:
+        listing = run("ls")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return safe_key(inherited)
+    if listing is None:
+        return safe_key(inherited)  # The core may be inaccessible from the hook environment.
+
     cwd = os.path.realpath(data.get("cwd") or "")
     found = []
-    for t in run("ls").get("terminals", []):
+    for t in listing.get("terminals", []):
         if "/" in t["address"] or t.get("state") != "live" or t.get("agent") != "codex":
             continue
+        if t["address"] == inherited:
+            return safe_key(inherited)
         info = run("get", t["address"])
+        if not info:  # The terminal can close between ls and get.
+            continue
         fg = (info.get("foreground") or {}).get("cwd") or info.get("cwd") or ""
         if os.path.realpath(fg) == cwd:
             found.append(info)
@@ -185,6 +201,23 @@ def as_obj(v):
 def emit_context(event, text):
     """Add a hint to the agent's context (Claude and Codex read the same format)."""
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}))
+
+
+def tracking_guidance(app, key):
+    """Let the agent decide when its work needs visible steps."""
+    native = "update_plan" if app == "codex" else "TaskCreate/TaskUpdate or TodoWrite"
+    cmd = f"python3 {shlex.quote(SELF)} --terminal {shlex.quote(key)}"
+    return (
+        "Whenever you decide to split your work into steps, immediately publish the actual task steps "
+        "in Herdr Plan, including for investigation, analysis, planning, debugging, and verification. "
+        "If you decide to break down the work later in the turn, publish the steps at that point. "
+        "Do not wait for a request to track progress or for implementation approval to track already authorized work. "
+        "For a direct answer that needs no workflow, skip creating a plan. "
+        f"Use {native} if available and update progress as each step finishes. "
+        f"Otherwise run {cmd} set --title '<task>' 'doing:<first step>' 'todo:<next step>', "
+        f"then run {cmd} next after each completed step, including the last. "
+        "A list written only in the chat will not appear in Herdr."
+    )
 
 
 def reminder(app, steps):
@@ -348,6 +381,14 @@ def from_codex(data, key):
 
     if event == "UserPromptSubmit":
         prompt = data.get("prompt") or ""
+        guidance = tracking_guidance("codex", key) + (
+            "\n\nFor local files or media the user wants to preview in Herdr, return the original absolute "
+            "path on its own display line, prefixed by the file-type icon and with the path in inline "
+            "backticks (for example, 🏞️  `/absolute/path/image.png`). Let the user Cmd-click the "
+            "path to open Herdr's split preview. Do not embed or attach the media, emit a Markdown link "
+            "for that preview path, or open the preview yourself. You may still inspect files as needed "
+            "to complete the work."
+        )
         if IMPLEMENT in prompt[:400]:
             # Thread that implements an approved plan: the plan is in the message itself.
             plan_from_markdown(key, "codex", session, prompt, "plan-mode")
@@ -359,7 +400,8 @@ def from_codex(data, key):
                 and any(s["status"] != "completed" for s in plan["steps"])):
             plan["reminded"] = True
             save(key, plan)
-            emit_context("UserPromptSubmit", reminder("codex", plan["steps"]))
+            guidance += "\n\n" + reminder("codex", plan["steps"])
+        emit_context("UserPromptSubmit", guidance)
         return
 
     if data.get("tool_name") == "update_plan":
@@ -386,6 +428,9 @@ def from_codex(data, key):
 
 def from_claude(data, key):
     event = data.get("hook_event_name")
+    if event == "UserPromptSubmit":
+        emit_context("UserPromptSubmit", tracking_guidance("claude", key))
+        return
     tool = data.get("tool_name")
     session = data.get("session_id")
     inp = as_obj(data.get("tool_input"))
@@ -495,7 +540,7 @@ CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 CODEX_CFG = os.path.join(CODEX_HOME, "config.toml")
 CODEX_BEGIN, CODEX_END = "# >>> agent-plans (Herdr Agent Plans)", "# <<< agent-plans"
 CLAUDE_EVENTS = {"PostToolUse": "ExitPlanMode|TodoWrite|TaskCreate|TaskUpdate", "TaskCreated": None,
-                 "TaskCompleted": None, "Stop": None}
+                 "TaskCompleted": None, "Stop": None, "UserPromptSubmit": None}
 CODEX_EVENTS = {"Stop": None, "UserPromptSubmit": None, "PostToolUse": "^update_plan$"}
 
 
@@ -720,7 +765,7 @@ def main():
                     with locked():
                         from_claude(data, key)
             elif codex_needs_terminal(data):
-                key = terminal() or codex_terminal(data)  # hc lookup happens before the lock
+                key = codex_terminal(data)  # hc lookup happens before the lock
                 if key:
                     with locked():
                         from_codex(data, key)

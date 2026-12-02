@@ -1,0 +1,14 @@
+{
+  "programs": {
+    "codex": {
+      "run": [
+        "codex",
+        "--no-daemon",
+        "-c",
+        "file_opener=\"none\"",
+        "-c",
+        "developer_instructions=\"此 Codex 由 Herdr 啟動。本機檔案與媒體交付時，將原檔絕對路徑獨立一行純文字，供使用者在 Herdr 裡點擊；不要產生 Codex 的附件、內嵌媒體或開啟原圖按鈕，不主動開啟預覽。此規則僅限使用者端的交付，工作中需要檢查檔案時照常使用適用的工具。\""
+      ]
+    }
+  }
+}

@@ -28,6 +28,15 @@ backup() { # $1 = 要備份的路徑
   echo "  已備份 $(basename "$1") → backups/$STAMP/"
 }
 
+if [ "${1:-}" = "--codex-preview-only" ]; then
+  [ ! -e "$APP/programs.json" ] || cmp -s "$HERE/programs.json" "$APP/programs.json" || {
+    echo "已有其他 programs.json，請先合併 Codex 啟動設定。" >&2
+    exit 1
+  }
+  cp "$HERE/programs.json" "$APP/programs.json"
+  exit 0
+fi
+
 echo "== 安裝 mods"
 for m in $MODS; do
   backup "$APP/mods/$m"

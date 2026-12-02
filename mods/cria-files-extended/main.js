@@ -95,13 +95,17 @@ export default class Files extends View {
     }
   }
 
-  location() {
+  location(returnToBase = false) {
     this.syncFocusDir();
     const space = spaces().find(s => s.active), f = focused(), last = this.last;
     const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
     const on = f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : space?.machine ?? null;
     const baseCwd = (pane?.mod && last?.space === space?.id && this.baseCwd) ? this.baseCwd : (pane?.cwd || f?.cwd || space?.folder);
     this.baseCwd = baseCwd;
+    if (returnToBase) {
+      this.overrideDir = null;
+      return (this.last = { cwd: baseCwd, on, space: space?.id });
+    }
     if (this.overrideDir && (!space?.id || !this.overrideDir.space || this.overrideDir.space === space.id) && this.overrideDir.cwd) {
       return (this.last = { cwd: this.overrideDir.cwd, on: this.overrideDir.on ?? on, space: space?.id });
     }
@@ -111,8 +115,7 @@ export default class Files extends View {
   }
 
   resetToBaseDir(cx) {
-    this.overrideDir = null;
-    this.refresh(cx);
+    this.refresh(cx, true);
     cx.notify();
   }
 
@@ -126,7 +129,7 @@ export default class Files extends View {
   navigateToDir(dir, cx) {
     if (!dir || dir === this.root) return;
     if (this.baseCwd && dir === this.baseCwd) {
-      this.overrideDir = null;
+      return this.resetToBaseDir(cx);
     } else {
       const space = spaces().find((s) => s.active);
       this.overrideDir = { cwd: dir, on: this.on, space: space?.id ?? null };
@@ -200,8 +203,9 @@ export default class Files extends View {
     if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
   }
 
-  refresh(cx) {
-    const { cwd, on } = this.location(), next = this.key();
+  refresh(cx, returnToBase = false) {
+    const location = this.location(returnToBase);
+    const { cwd, on } = location, next = JSON.stringify(location);
     if (next !== this.context?.key) {
       if (this.context) this.saved.set(this.context.key, { folders: this.folders, file: this.file });
       const saved = this.saved.get(next);
