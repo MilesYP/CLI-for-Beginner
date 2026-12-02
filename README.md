@@ -96,7 +96,7 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
   - **視覺化 HTML 網頁閱覽器（`cria-file-preview/viewers/html.js`）**：點擊 `.html` 檔案時，預設以 **Retina 2x 完整 CSS/JS 視覺排版畫面**渲染於並排預覽框內（不再只是純文字），支援 **`視覺網頁 | 文字 | Raw`** 切換、**`🖥 桌面 (1360px) | 📱 手機 (430px)`** 響應式視角切換、上下捲動、觸控板兩指捏合縮放，以及 **`Open in browser ↗`** 一鍵於瀏覽器開啟。
 
 ### 2. 左下三合一用量與 Claude Credit 剩餘額度（`over9k-usage`）
-- **Claude `Pro`**：由 `~/.claude/statusline-cat.sh` 結尾呼叫 `~/.claude/herdr-usage-cache.sh` 寫入 `~/.cache/over9k/usage/claude.json`；支援讀取 `organizationType` 顯示 `Pro` 標籤，並根據 `~/.cache/over9k/usage/claude-credit.json` 基準點與 `api-cost.py` 追蹤 **`Credit Est.`** 預估剩餘額度（點擊可展開切換 1d / 1w / 2w / 30d 與每日長條圖）。
+- **Claude `Pro`**：由 `~/.claude/statusline-cat.sh` 結尾呼叫 `~/.claude/herdr-usage-cache.sh` 寫入 `~/.cache/over9k/usage/claude.json`；支援讀取 `organizationType` 顯示 `Pro` 標籤，並根據 `~/.cache/over9k/usage/claude-credit.json` 基準點與 `api-cost.py` 追蹤 **`Credit Est.`** 預估剩餘額度。左下角的 Credit 列預設收起，點 Claude 用量列旁的 `$` 可展開或收合，再點 Credit 列可切換 1d / 1w / 2w / 30d 與查看每日長條圖。
 - **Codex `Plus`**：直接讀取 `~/.codex/sessions/`，不需額外設定。
 - **Gemini `Pro`（agy）**：由共用狀態列 `~/.config/ai-statusline/statusline.sh` 結尾呼叫 `~/.gemini/antigravity-cli/herdr-usage-cache.sh` 寫入 `~/.cache/over9k/usage/antigravity.json`。
 

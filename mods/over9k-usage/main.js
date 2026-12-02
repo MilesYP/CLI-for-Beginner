@@ -30,6 +30,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, exec, home, appHome, run, shared, setShared, layout, notify, readTextFile, machines } from "herdr";
 
 const BLOCK = "usage";
+const CREDIT = "claude-credit";
+const CREDIT_VISIBLE = "over9k.creditVisible";
 // Is this copy the Over9k layout's (its "usage" block above the footer)? Else it
 // is the mod on its own, docked at the bottom: one line across the window.
 function inLayout() {
@@ -90,7 +92,7 @@ async function apiRow(m, credit = false) {
   try {
     const { plan, days, balance, since_label: sinceLabel, spent_since: spentSince } = JSON.parse(r.stdout);
     return credit
-      ? { key: "claude-credit", service: "claude", name: "Credit", plan, where: m, days, defaultTab: "1 week", balance, sinceLabel, spentSince }
+      ? { key: CREDIT, service: "claude", name: "Credit", plan, where: m, days, defaultTab: "1 week", balance, sinceLabel, spentSince }
       : { key: m ? `claude:${m}` : "claude", service: "claude", name: "Claude", plan, where: m, days };
   } catch { return null; }
 }
@@ -224,7 +226,11 @@ export default class Usage extends View {
   pick() {
     const o = shared("sidebar.options") ?? {};
     const want = { claude: o.usageClaude !== false, codex: o.usageCodex !== false, gemini: o.usageGemini !== false };
-    this.services = o.usage === false ? [] : (this.all ?? []).filter((s) => want[s.service ?? s.key] !== false);
+    const services = o.usage === false ? [] : (this.all ?? []).filter((s) => want[s.service ?? s.key] !== false);
+    // Without a Claude limits row there is nowhere to put the switch. Keep Credit accessible.
+    this.creditToggleAvailable = inLayout() && services.some((s) => s.key === "claude") && services.some((s) => s.key === CREDIT);
+    this.creditVisible = shared(CREDIT_VISIBLE) === true;
+    this.services = this.creditToggleAvailable && !this.creditVisible ? services.filter((s) => s.key !== CREDIT) : services;
     this.fit();
   }
 
@@ -276,8 +282,22 @@ export default class Usage extends View {
     return used >= 80 ? t.ansi1 : used >= 50 ? t.ansi3 : t.ansi2;
   }
 
+  creditToggle(t, compact = false) {
+    return h_flex().id("usage-credit-toggle").flex_none().size(compact ? 13 : 18).rounded(4)
+      .items_center().justify_center().cursor_pointer().text_size(compact ? 10 : 12).font_semibold()
+      .text_color(this.creditVisible ? t.accent : t.muted).hover((el) => el.bg(t.hover).text_color(t.accent))
+      .tooltip(this.creditVisible ? "Hide Claude Credit" : "Show Claude Credit")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        setShared(CREDIT_VISIBLE, shared(CREDIT_VISIBLE) !== true);
+        this.pick();
+        cx.notify();
+      })
+      .child("$");
+  }
+
   serviceIcon(s, size, t) {
-    if (s.key === "claude-credit") {
+    if (s.key === CREDIT) {
       return h_flex().size(size).flex_none().rounded(4).bg(t.raised).items_center().justify_center()
         .text_size(Math.max(9, size - 4)).font_bold().text_color(t.accent).child("$");
     }
@@ -337,7 +357,7 @@ export default class Usage extends View {
 
   render(cx) {
     const t = theme();
-    const o = JSON.stringify(shared("sidebar.options") ?? {});
+    const o = JSON.stringify([shared("sidebar.options") ?? {}, shared(CREDIT_VISIBLE) === true, inLayout()]);
     if (o !== this.seenOptions) { this.seenOptions = o; this.pick(); }
     if (!inLayout()) return this.strip(t, cx);
     const narrow = sidebarNarrow();
@@ -366,6 +386,7 @@ export default class Usage extends View {
             .hover((x) => x.bg(t.hover))
             .tooltip(tip)
             .child(ic ?? div().text_color(t.muted).child(s.name.slice(0, 1)))
+            .when(this.creditToggleAvailable && s.key === "claude", (el) => el.child(this.creditToggle(t, true)))
             .child(div().flex_none().font_semibold().text_color(valColor).child(val));
         }));
     }
@@ -392,6 +413,7 @@ export default class Usage extends View {
               .child(div().min_w(0).truncate().text_color(t.muted).child(s.name))
               .when(Boolean(s.plan), (el) => el.child(div().flex_shrink_0().px(5).py(1).rounded(4).bg(t.raised).text_size(10.5).text_color(t.accent).child(s.plan)))
               .when(Boolean(s.where), (el) => el.child(dim(s.where).min_w(0).truncate())))
+            .when(this.creditToggleAvailable && s.key === "claude", (el) => el.child(this.creditToggle(t)))
             // The reset time gives way first when the sidebar is narrow (cut, then
             // gone); the dot, the % (fixed width, right-aligned) and the arrow stay put.
             .child(h_flex().flex_1().min_w(0).justify_end().overflow_hidden()
