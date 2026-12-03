@@ -2,7 +2,7 @@
 // name prefix. Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 
 import { div, image, svg } from "gpui-kit";
-import { v_flex, h_flex, Popup } from "gpui-base";
+import { v_flex, h_flex, Popup, ScrollHandle } from "gpui-base";
 import {
   agents,
   terminals,
@@ -81,6 +81,9 @@ const SORTS = [
   { id: "prefix", label: "Grouped by prefix", icon: "tag" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
+// Set by the spaces view when a space is clicked: { id, at }. This view scrolls that
+// space's group to the top of its list, once per click.
+const REVEAL = "better-sidebar.reveal-space";
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 const AVATAR_COLORS = {
@@ -218,6 +221,12 @@ export class Agents {
       this.unread = new Set();
     }
     this.forceRead = new Set();
+    // Scrolling the list from code: init's cx is an AsyncContext, safe to keep.
+    this.cx = cx;
+    this.scroll = ScrollHandle.new();
+    this.revealSeen = shared(REVEAL)?.at ?? 0;
+    this.listHeight = 0;
+    this.tail = 0;
     cx.timer.every(30000, (cx) => cx.notify());
     // The spaces view reports problems with the settings; this one only needs the name.
     cx.spawn(async (cx) => {
@@ -430,9 +439,22 @@ export class Agents {
     const t = theme();
     const view = opts.view ?? this.readView();
     setAgentOrder(view.list.map((a) => a.address));
-    const rows = view.collapsed
-      ? view.groups.flatMap((group, index) => this.railGroupRows(group, index, view, t))
-      : view.groups.flatMap((group, index) => this.groupRows(group, index, view, t));
+    const rows = [];
+    const starts = new Map();
+    view.groups.forEach((group, index) => {
+      starts.set(group, rows.length);
+      rows.push(...(view.collapsed ? this.railGroupRows(group, index, view, t) : this.groupRows(group, index, view, t)));
+    });
+    const spaced = !view.collapsed && !view.byPriority;
+    if (spaced) {
+      // A blank tail one view tall, less a header, so even the last space can
+      // scroll to the top. Only when the list is taller than the view.
+      const view_h = this.scroll.viewport_size().height;
+      const content_h = this.scroll.content_size().height - this.tail;
+      this.tail = content_h > view_h + 1 ? Math.max(0, view_h - 30) : 0;
+      rows.push(div().id("ag-tail").flex_none().h(this.tail));
+    } else this.tail = 0;
+    this.reveal(view, starts, rows.length - 1, spaced);
 
     return v_flex()
       .id("ag-panel-root")
@@ -456,6 +478,13 @@ export class Agents {
           .gap(view.collapsed ? 2 : 0)
           .overflow_y_scrollbar()
           .mode("always")
+          .track_scroll(this.scroll)
+          // A taller or shorter view changes the blank tail's height.
+          .on_size_change((size, cx) => {
+            if (Math.abs(size.height - this.listHeight) < 1) return;
+            this.listHeight = size.height;
+            cx.notify();
+          })
           .children(rows),
       )
       .when(Boolean(this.menu), (el) =>
@@ -468,6 +497,31 @@ export class Agents {
             .content(this.contextMenuView(t)),
         ),
       );
+  }
+
+  // A space clicked in the spaces view: its group goes to the top. The handle only
+  // scrolls as little as it must, so go to the end first, then back up to the
+  // header, which then stops at the top edge.
+  reveal(view, starts, last, spaced) {
+    const req = shared(REVEAL);
+    if (!req || req.at === this.revealSeen) return;
+    this.revealSeen = req.at;
+    if (!spaced) return;
+    const group = view.groups.find((g) => g.members.some((a) => a.space === req.id));
+    if (!group) return;
+    const index = starts.get(group);
+    this.scroll.scroll_to_item(last);
+    this.cx.timer.after(60, (cx) => {
+      this.scroll.scroll_to_item(index);
+      cx.notify();
+    });
+  }
+
+  // A space's color, as its avatar in the spaces view has it.
+  spaceAccent(spaceId, t) {
+    if (!spaceId) return null;
+    const key = (shared("space.colors") ?? {})[spaceId] ?? "ansi6";
+    return key.startsWith("#") ? key : (AVATAR_COLORS[key] ?? t[key] ?? null);
   }
 
   saveUnread() {
@@ -740,6 +794,8 @@ export class Agents {
       label: group.label,
       count: group.members.length,
       labelColor: t[group.status],
+      // Space groups wear their space's color, bigger and bolder.
+      accent: view.byPriority || group.id.startsWith("prefix-") ? null : this.spaceAccent(group.members[0]?.space, t),
       folded,
       divided: index > 0,
       action: showTop ? this.status(t, { status: top }, true) : null,

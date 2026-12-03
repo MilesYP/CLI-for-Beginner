@@ -31,7 +31,7 @@
 
 | 區塊 | mod | 來源 |
 |---|---|---|
-| 空間（上，兩層資料夾與 Agent 數字角標）、Agent（下，窄版依空間分組時以 `└` 縮排） | `cfb-sidebar`（Spaces 與 Agents） | munza/herdr-mods（estro） |
+| 空間（上，兩層資料夾與 Agent 數字角標）、Agent（下，空間標題帶該空間顏色；點 Space 時自動捲到該空間；窄版以 `└` 縮排） | `cfb-sidebar`（Spaces 與 Agents） | munza/herdr-mods（estro） |
 | 分頁列與面板按鈕、右上面板開關 | `cfb-tabs`、`cfb-sidebar`（`panel-toggle` view） | munza/herdr-mods（estro） |
 | 左下用量 | `cfb-usage` | herunan/herdr-over9k |
 | 右側 Files | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
@@ -78,7 +78,7 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 
 | repo | commit | 取用內容 | 授權 |
 |---|---|---|---|
-| github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `cfb-sidebar`（原 `better-sidebar`；**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選）、`cfb-tabs`（原 `better-tabs`；**已修改**：分頁自動命名誤判、⋮ 顯示／隱藏清單） | `layout/mods/LICENSE-herdr-mods` |
+| github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `cfb-sidebar`（原 `better-sidebar`；**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選、點 Space 時 Agents 置頂、空間標題上色）、`cfb-tabs`（原 `better-tabs`；**已修改**：分頁自動命名誤判、⋮ 顯示／隱藏清單） | `layout/mods/LICENSE-herdr-mods` |
 | github.com/herunan/herdr-over9k | `193e9cc`（2026-11-21） | `cfb-usage`（原 `over9k-usage`；**已深度客製**：Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤）、`cfb-todos`（原 `over9k-todos`；未修改） | `layout/mods/LICENSE-herdr-over9k` |
 | github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `cfb-plans`（原 `agent-plans`；已修改：清除確認、三套 CLI 計畫同步、子代理顯示） | `layout/mods/LICENSE-herdr-agent-plans` |
 | github.com/gsydler/herdr-cria | `6cff06a`（2026-11-23） | `cfb-files`（原 `cria-files-extended`；**已深度客製**：並排／分頁切換、自動跟隨預覽檔目錄＋高亮＋`↑`/`⌂` 導覽、方向鍵切檔、`Auto` 自動預覽篩選 UI）、`cfb-preview`（原 `cria-file-preview`；**已深度客製**：同分頁並排共用預覽框原地換檔、`Cmd+點擊` 含 `file://` 連結攔截、`All`/`Media` 與四方向鍵切檔、觸控板兩指捏合 `on_pinch` 縮放） | `layout/mods/LICENSE-herdr-cria` |

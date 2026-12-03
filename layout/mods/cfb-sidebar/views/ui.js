@@ -66,35 +66,53 @@ export function GroupHeader({
   label,
   count,
   labelColor,
+  accent = null,
   folded = false,
   divided = false,
   action,
   onClick,
 }) {
   const t = theme();
+  // A space's group: a bar in the space's color, a bold bright name, a tinted count.
+  const tint = (alpha) => (/^#[0-9a-f]{6}$/i.test(accent ?? "") ? accent + alpha : null);
   return h_flex()
     .id(id)
-    .h(SIZE.group)
+    .h(accent ? 32 : SIZE.group)
     .flex_none()
     .px(8)
     .gap(6)
     .items_center()
-    .text_size(TEXT.caption)
+    .text_size(accent ? 13.5 : TEXT.caption)
     .text_color(t.muted)
     .cursor_pointer()
     .when(divided, (el) => el.mt(4).border_t(1).border_color(t.border))
+    .when(Boolean(accent), (el) => el.rounded(6).bg(tint("1f") ?? t.hover))
     .hover((s) => s.text_color(t.foreground))
     .on_click((_e, cx) => onClick(cx))
-    .child(Icon(folded ? "chevron-right" : "chevron-down", 12).text_color(t.dim))
+    .child(Icon(folded ? "chevron-right" : "chevron-down", 12).text_color(accent ?? t.dim))
+    .when(Boolean(accent), (el) => el.child(div().w(4).h(16).rounded(2).flex_none().bg(accent)))
     .child(
       div()
         .min_w(0)
         .truncate()
-        .font_medium()
-        .text_color(labelColor ?? t.muted)
+        .when(Boolean(accent), (el) => el.font_bold().text_color(t.foreground))
+        .when(!accent, (el) => el.font_medium().text_color(labelColor ?? t.muted))
         .child(label),
     )
-    .child(Badge(count))
+    .child(
+      accent
+        ? div()
+            .flex_none()
+            .px(6)
+            .py(1)
+            .rounded(RADIUS.small)
+            .bg(tint("33") ?? t.selected)
+            .text_size(TEXT.caption)
+            .font_semibold()
+            .text_color(accent)
+            .child(String(count))
+        : Badge(count),
+    )
     .child(div().flex_1())
     .when(Boolean(action), (el) => el.child(action));
 }

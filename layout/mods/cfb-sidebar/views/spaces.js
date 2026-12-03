@@ -1144,7 +1144,11 @@ export class Spaces {
             const index = spaces().findIndex((s) => s.id === w.id);
             if (index !== -1) run("space.move", { id: from, index: index + 1 });
           }
-        } else if (from === w.id) run("space.select", { id: w.id });
+        } else if (from === w.id) {
+          run("space.select", { id: w.id });
+          // The agents block scrolls this space's group to its top (agents.js).
+          setShared("better-sidebar.reveal-space", { id: w.id, at: Date.now() });
+        }
         cx.notify();
       });
   }
