@@ -89,7 +89,7 @@ export function GroupHeader({
     .when(Boolean(accent), (el) => el.rounded(6).bg(tint("1f") ?? t.hover))
     .hover((s) => s.text_color(t.foreground))
     .on_click((_e, cx) => onClick(cx))
-    .child(Icon(folded ? "chevron-right" : "chevron-down", 12).text_color(accent ?? t.dim))
+    // The color bar leads; the fold arrow sits at the far right.
     .when(Boolean(accent), (el) => el.child(div().w(4).h(16).rounded(2).flex_none().bg(accent)))
     .child(
       div()
@@ -114,7 +114,8 @@ export function GroupHeader({
         : Badge(count),
     )
     .child(div().flex_1())
-    .when(Boolean(action), (el) => el.child(action));
+    .when(Boolean(action), (el) => el.child(action))
+    .child(Icon(folded ? "chevron-right" : "chevron-down", 12).text_color(accent ?? t.dim));
 }
 
 // One step of a tree's line, in front of a nested row: "│" carries on past it,

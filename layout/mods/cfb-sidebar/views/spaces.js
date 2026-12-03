@@ -1185,10 +1185,10 @@ export class Spaces {
     if (!badge) return mark;
     const number = badge.count > 99 ? "99+" : String(badge.count);
     return mark
-      .mr(number.length > 1 ? 7 : 4)
-      .child(h_flex().absolute().top(-4).right(number.length > 1 ? -9 : -5)
-        .min_w(12).h(12).px(2).rounded(6).border_1().border_color(t.chrome)
-        .justify_center().items_center().text_size(8).font_bold()
+      .mr(number.length > 1 ? 9 : 6)
+      .child(h_flex().absolute().top(-6).right(number.length > 1 ? -11 : -7)
+        .min_w(16).h(16).px(3).rounded(8).border_1().border_color(t.chrome)
+        .justify_center().items_center().text_size(10.5).font_bold()
         .bg(badge.status === "idle" ? t.raised : tone(t, badge.status))
         .text_color(badge.status === "idle" ? t.foreground : t.background)
         .tooltip(`${badge.count} agents`).child(number));
