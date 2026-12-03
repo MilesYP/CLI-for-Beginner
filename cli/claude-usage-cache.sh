@@ -1,5 +1,5 @@
 #!/bin/sh
-# 把 Claude Code 交給狀態列的用量上限（rate_limits）存成快取，給 Herdr 的 over9k-usage 面板讀。
+# 把 Claude Code 交給狀態列的用量上限（rate_limits）存成快取，給 Herdr 的 cfb-usage 面板讀。
 # 用法：在狀態列腳本裡，把 Claude Code 傳進來的 JSON 用管線餵給本檔：
 #   printf '%s' "$input" | sh ~/.claude/herdr-usage-cache.sh
 # 本檔不輸出任何文字，不影響狀態列顯示；缺 jq 或沒有 rate_limits 時什麼都不做。

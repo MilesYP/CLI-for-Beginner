@@ -1,9 +1,9 @@
 #!/bin/sh
-# 把 Antigravity CLI（agy）交給狀態列的用量（quota、plan_tier）存成快取，給 Herdr 的 over9k-usage 面板讀。
+# 把 Antigravity CLI（agy）交給狀態列的用量（quota、plan_tier）存成快取，給 Herdr 的 cfb-usage 面板讀。
 # 用法：在 agy 的狀態列腳本裡，把 agy 傳進來的 JSON 用管線餵給本檔：
 #   printf '%s' "$input" | sh ~/.gemini/antigravity-cli/herdr-usage-cache.sh
 # 本檔不輸出任何文字，不影響狀態列顯示；缺 jq 或沒有 quota 時什麼都不做。
-# 寫入：~/.cache/over9k/usage/antigravity.json，格式為 over9k-usage 讀的 {at, plan, quota}
+# 寫入：~/.cache/over9k/usage/antigravity.json，格式為 cfb-usage 讀的 {at, plan, quota}
 #   quota 依 agy 原樣保留各額度（例如 gemini-5h、gemini-weekly、3p-5h、3p-weekly），
 #   其中 reset_in_seconds 以 at 為起點，面板用 at + reset_in_seconds 算重置時間。
 # 合併規則同 Claude 版：同一個額度只會被「更晚的時間窗」或「同一時間窗但用得更多」的讀數取代，

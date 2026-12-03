@@ -1,17 +1,17 @@
 #!/bin/sh
 # 移除 CLI for Beginners 裝進 Herdr 的 mods、layout 與狀態列追加行。資料檔（待辦清單、Plan 紀錄、用量快取）保留。
 # Agent Plans 若已按過 Connect，請先在 Plan 面板按一次移除 hook，或執行：
-#   python3 ~/.config/herdr-app/mods/agent-plans/hook/plan.py disconnect claude
+#   python3 ~/.config/herdr-app/mods/cfb-plans/hook/plan.py disconnect claude
 set -eu
 APP="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-LAYOUT=estro9k
+LAYOUT=cli-for-beginners
 STATUSLINE="$HOME/.claude/statusline-cat.sh"
 MARK="# herdr-setup: usage cache"
 
 # 先切回內建 main，避免正在顯示的 layout 消失
 herdr-app do layout.switch '{"name":"main"}' >/dev/null 2>&1 || true
 
-for m in better-sidebar better-tabs over9k-usage over9k-todos agent-plans cria-files-extended cria-file-preview custom-status; do
+for m in cfb-sidebar cfb-tabs cfb-usage cfb-todos cfb-plans cfb-files cfb-preview cfb-status; do
   [ -d "$APP/mods/$m" ] && rm -rf "$APP/mods/$m" && echo "已移除 mod $m"
 done
 [ -f "$APP/layouts/$LAYOUT.json" ] && rm -f "$APP/layouts/$LAYOUT.json" && echo "已移除 layout $LAYOUT"

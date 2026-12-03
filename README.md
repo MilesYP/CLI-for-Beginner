@@ -10,14 +10,14 @@
 
 ```
 ┌─────────────┬────────────────────────────────┬─────────────┐
-│ Herdr       │ [分頁][分頁] +  Changes Files Plan ⋮      ▣ │  ← better-tabs ＋ 面板開關
+│ Herdr       │ [分頁][分頁] +  Changes Files Plan ⋮      ▣ │  ← cfb-tabs ＋ 面板開關
 ├─────────────┼────────────────────────────────┼─────────────┤
 │ Spaces      │                                │ 右側面板    │
 │  （空間）   │      終端機（卡片樣式）         │ 一次顯示一個│
 ├─────────────┤                                │             │
 │ Agents      │                                │             │
 ├─────────────┤                                │             │
-│ Claude 用量 │                                │             │  ← over9k-usage
+│ Claude 用量 │                                │             │  ← cfb-usage
 │ Codex  用量 │                                │             │
 │ Gemini 用量 │                                │             │
 ├─────────────┼────────────────────────────────┴─────────────┤
@@ -27,14 +27,14 @@
 
 | 區塊 | mod | 來源 |
 |---|---|---|
-| 空間（上）、Agent（下） | `better-sidebar`（`agents` view） | munza/herdr-mods（estro） |
-| 分頁列與面板按鈕、右上面板開關 | `better-tabs`、`better-sidebar`（`panel-toggle` view） | munza/herdr-mods（estro） |
-| 左下用量 | `over9k-usage` | herunan/herdr-over9k |
-| 右側 Files | `cria-files-extended` ＋ 預覽分頁 `cria-file-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
+| 空間（上）、Agent（下） | `cfb-sidebar`（`agents` view） | munza/herdr-mods（estro） |
+| 分頁列與面板按鈕、右上面板開關 | `cfb-tabs`、`cfb-sidebar`（`panel-toggle` view） | munza/herdr-mods（estro） |
+| 左下用量 | `cfb-usage` | herunan/herdr-over9k |
+| 右側 Files | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
 | 右側 Changes | Herdr 內建 `changes` | Herdr |
-| 右側 Plan（跟著 agent 終端機的任務） | `agent-plans` | dendenlarin/herdr-agent-plans |
-| 右側 To-do（跟著專案的待辦） | `over9k-todos` | herunan/herdr-over9k |
-| 底部狀態列與三段權限開關 | `custom-status` | 由 Herdr `workspace-status` 客製擴充 |
+| 右側 Plan（跟著 agent 終端機的任務） | `cfb-plans` | dendenlarin/herdr-agent-plans |
+| 右側 To-do（跟著專案的待辦） | `cfb-todos` | herunan/herdr-over9k |
+| 底部狀態列與三段權限開關 | `cfb-status` | 由 Herdr `workspace-status` 客製擴充 |
 
 layout 由 Herdr 0.1.16 內建 `main` 改出（`layout/layouts/estro9k.json`）；內建 `main` 不動。
 
@@ -62,12 +62,12 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 
 | repo | commit | 取用內容 | 授權 |
 |---|---|---|---|
-| github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `better-sidebar`（**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選）、`better-tabs`（**已修改**：分頁自動命名誤判、⋮ 顯示／隱藏清單） | `mods/LICENSE-herdr-mods` |
-| github.com/herunan/herdr-over9k | `193e9cc`（2026-11-21） | `over9k-usage`（**已深度客製**：Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤）、`over9k-todos`（未修改） | `mods/LICENSE-herdr-over9k` |
-| github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `mods/agent-plans`（已修改：清除確認、三套 CLI 計畫同步、子代理顯示） | `mods/LICENSE-herdr-agent-plans` |
-| github.com/gsydler/herdr-cria | `6cff06a`（2026-11-23） | `cria-files-extended`（**已深度客製**：並排／分頁切換、自動跟隨預覽檔目錄＋高亮＋`↑`/`⌂` 導覽、方向鍵切檔、`Auto` 自動預覽篩選 UI）、`cria-file-preview`（**已深度客製**：同分頁並排共用預覽框原地換檔、`Cmd+點擊` 含 `file://` 連結攔截、`All`/`Media` 與四方向鍵切檔、觸控板兩指捏合 `on_pinch` 縮放） | `mods/LICENSE-herdr-cria` |
-| github.com/jjongkwann/herdr-files-plus | `7563016`（2026-11-23） | HTML 結構預覽＋瀏覽器外開、Markdown Mermaid 離線渲染（整合進 `cria-file-preview`） | `mods/LICENSE-herdr-files-plus-jjong` |
-| github.com/ondrapopik/herdr-files-plus | `a21720e`（2026-11-23） | 音訊內嵌播放條（`ffplay`）與影片外開邏輯（整合進 `cria-file-preview`） | `mods/LICENSE-herdr-files-plus-ondra` |
+| github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `cfb-sidebar`（原 `better-sidebar`；**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選）、`cfb-tabs`（原 `better-tabs`；**已修改**：分頁自動命名誤判、⋮ 顯示／隱藏清單） | `layout/mods/LICENSE-herdr-mods` |
+| github.com/herunan/herdr-over9k | `193e9cc`（2026-11-21） | `cfb-usage`（原 `over9k-usage`；**已深度客製**：Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤）、`cfb-todos`（原 `over9k-todos`；未修改） | `layout/mods/LICENSE-herdr-over9k` |
+| github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `cfb-plans`（原 `agent-plans`；已修改：清除確認、三套 CLI 計畫同步、子代理顯示） | `layout/mods/LICENSE-herdr-agent-plans` |
+| github.com/gsydler/herdr-cria | `6cff06a`（2026-11-23） | `cfb-files`（原 `cria-files-extended`；**已深度客製**：並排／分頁切換、自動跟隨預覽檔目錄＋高亮＋`↑`/`⌂` 導覽、方向鍵切檔、`Auto` 自動預覽篩選 UI）、`cfb-preview`（原 `cria-file-preview`；**已深度客製**：同分頁並排共用預覽框原地換檔、`Cmd+點擊` 含 `file://` 連結攔截、`All`/`Media` 與四方向鍵切檔、觸控板兩指捏合 `on_pinch` 縮放） | `layout/mods/LICENSE-herdr-cria` |
+| github.com/jjongkwann/herdr-files-plus | `7563016`（2026-11-23） | HTML 結構預覽＋瀏覽器外開、Markdown Mermaid 離線渲染（整合進 `cfb-preview`） | `layout/mods/LICENSE-herdr-files-plus-jjong` |
+| github.com/ondrapopik/herdr-files-plus | `a21720e`（2026-11-23） | 音訊內嵌播放條（`ffplay`）與影片外開邏輯（整合進 `cfb-preview`） | `layout/mods/LICENSE-herdr-files-plus-ondra` |
 
 所有 mod 都以這些上游為基礎改寫，已不再跟隨上游更新；請勿用上游版本覆蓋。
 
