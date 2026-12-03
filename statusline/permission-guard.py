@@ -426,7 +426,7 @@ def handle_hook(client):
 
 def connect_hooks(repo_statusline_dir=None):
     """Connect PreToolUse / PermissionRequest hooks for Claude Code, agy, and Codex,
-    and install Codex dark theme + copy highlight rule in AGENTS.md."""
+    and install the Codex dark theme (never touches ~/.codex/AGENTS.md)."""
     home = os.path.expanduser("~")
     guard_cmd = f'python3 "{home}/.config/ai-statusline/permission-guard.py" hook'
 
@@ -453,7 +453,7 @@ def connect_hooks(repo_statusline_dir=None):
             if isinstance(perms, dict) and isinstance(perms.get("ask"), list):
                 perms["ask"] = [
                     r for r in perms["ask"]
-                    if r not in ("Read(~/*)", "Write(~/*)", "Edit(~/*)")
+                    if r not in (f"Read({home}/*)", f"Write({home}/*)", f"Edit({home}/*)")
                 ]
             with open(claude_cfg, "w", encoding="utf-8") as f:
                 json.dump(data, f, ensure_ascii=False, indent=2)
@@ -502,10 +502,9 @@ def connect_hooks(repo_statusline_dir=None):
                 os.makedirs(themes_dir, exist_ok=True)
                 with open(theme_src, "rb") as sf, open(os.path.join(themes_dir, "cli-beginner-dark.tmTheme"), "wb") as df:
                     df.write(sf.read())
-            agents_src = os.path.join(repo_statusline_dir, "codex-AGENTS.md")
-            if os.path.isfile(agents_src):
-                with open(agents_src, "rb") as sf, open(os.path.join(codex_dir, "AGENTS.md"), "wb") as df:
-                    df.write(sf.read())
+            # Never write ~/.codex/AGENTS.md: it is the person's own rules (often a link to a
+            # shared rules file), and copying over it once wiped a person's global rules.
+            # codex-AGENTS.md is a snippet the person may paste in by hand.
 
         codex_cfg = os.path.join(codex_dir, "config.toml")
         if os.path.isfile(codex_cfg):

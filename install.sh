@@ -82,7 +82,6 @@ if [ "${1:-}" != "--no-statusline" ]; then
   install_statusline_file palette.json palette.json
   backup "$HOME/.claude/settings.json"
   backup "$HOME/.codex/config.toml"
-  backup "$HOME/.codex/AGENTS.md"
   python3 "$HOME/.config/ai-statusline/permission-guard.py" connect "$HERE/statusline" >/dev/null 2>&1 || true
   echo "  ~/.config/ai-statusline/ (statusline.sh, palette.json, codex_statusline.py, permission-guard.py)"
   echo "  已連接三套 CLI 權限開關 Hook（預設：🔒 每次都問）與 Codex 深色複製標色設定"
