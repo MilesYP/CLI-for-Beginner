@@ -16,6 +16,7 @@ import {
   setAgentOrder,
   window,
   layout,
+  settings,
 } from "herdr";
 import { findNode } from "./find-node.js";
 import { loadSettings } from "../settings.js";
@@ -227,6 +228,9 @@ export class Agents {
     this.revealSeen = shared(REVEAL)?.at ?? 0;
     this.listHeight = 0;
     this.tail = 0;
+    // Each row's last height (script px) by key, to find where a group starts.
+    this.rowHeights = new Map();
+    this.marker = null;
     cx.timer.every(30000, (cx) => cx.notify());
     // The spaces view reports problems with the settings; this one only needs the name.
     cx.spawn(async (cx) => {
@@ -446,6 +450,13 @@ export class Agents {
       rows.push(...(view.collapsed ? this.railGroupRows(group, index, view, t) : this.groupRows(group, index, view, t)));
     });
     const spaced = !view.collapsed && !view.byPriority;
+    // Row heights, measured as laid out; a group header after the first has a 4px margin on top.
+    const zoom = Number(settings()?.zoom) || 1;
+    const heads = new Map([...starts].map(([g, i], n) => [i, n > 0 ? 4 : 0]));
+    if (spaced)
+      rows.forEach((r, i) => {
+        rows[i] = r.on_size_change((size) => this.rowHeights.set(i, size.height / zoom + (heads.get(i) ?? 0)));
+      });
     if (spaced) {
       // A blank tail one view tall, less a header, so even the last space can
       // scroll to the top. Only when the list is taller than the view.
@@ -454,7 +465,16 @@ export class Agents {
       this.tail = content_h > view_h + 1 ? Math.max(0, view_h - 30) : 0;
       rows.push(div().id("ag-tail").flex_none().h(this.tail));
     } else this.tail = 0;
-    this.reveal(view, starts, rows.length - 1, spaced);
+    this.reveal(view, starts, spaced);
+    // An invisible mark as tall as the view, from the target header down: the
+    // handle scrolls it into view exactly, so the header lands on top in one move.
+    if (this.marker) {
+      rows.push(div().id("ag-reveal-mark").absolute().left(0).top(this.marker.y).w(1).h(this.marker.h));
+      if (this.marker.fresh) {
+        this.marker.fresh = false;
+        this.scroll.scroll_to_item(rows.length - 1);
+      }
+    }
 
     return v_flex()
       .id("ag-panel-root")
@@ -471,6 +491,7 @@ export class Agents {
       .child(
         v_flex()
           .id("ag-list")
+          .relative()
           .flex_1()
           .min_h(0)
           .px(view.collapsed ? 4 : 8)
@@ -500,9 +521,9 @@ export class Agents {
   }
 
   // A space clicked in the spaces view: its group goes to the top. The handle only
-  // scrolls as little as it must, so go to the end first, then back up to the
-  // header, which then stops at the top edge.
-  reveal(view, starts, last, spaced) {
+  // scrolls as little as it must, so it is pointed at a mark exactly one view tall
+  // that starts at the header: from above or below, revealing it puts the header on top.
+  reveal(view, starts, spaced) {
     const req = shared(REVEAL);
     if (!req || req.at === this.revealSeen) return;
     this.revealSeen = req.at;
@@ -510,9 +531,13 @@ export class Agents {
     const group = view.groups.find((g) => g.members.some((a) => a.space === req.id));
     if (!group) return;
     const index = starts.get(group);
-    this.scroll.scroll_to_item(last);
-    this.cx.timer.after(60, (cx) => {
-      this.scroll.scroll_to_item(index);
+    // Where the header's box starts: every row above it, then its own top margin.
+    let y = group === view.groups[0] ? 0 : 4;
+    for (let i = 0; i < index; i++) y += this.rowHeights.get(i) ?? 0;
+    this.marker = { y, h: Math.max(1, this.scroll.viewport_size().height), fresh: true };
+    // Drop the mark once the scroll has run.
+    this.cx.timer.after(400, (cx) => {
+      this.marker = null;
       cx.notify();
     });
   }
