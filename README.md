@@ -38,6 +38,12 @@
 
 layout 由 Herdr 0.1.16 內建 `main` 改出（`layout/layouts/estro9k.json`）；內建 `main` 不動。
 
+### 窄版 Agents 範例
+
+![窄版 Agents 的空間分組、縮排與狀態點](docs/narrow-agents.png)
+
+示意圖使用虛構資料。空間 A、B 已展開，Agent 前方以 `└` 縮排。空間 D 已收合，保留 Agent 數量。
+
 ## 安裝、切換、移除
 
 ```sh
