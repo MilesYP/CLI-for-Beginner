@@ -738,16 +738,19 @@ export default class Files extends View {
       .child(h_flex().w_full().h(48).flex_none().flex_shrink_0().pl(10).pr(14).gap(6).items_center().border_b(1).border_color(t.border)
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).flex_none().cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
         .child(spaceTitle(t))
+        // Ghost buttons in the Plan header's style: 26px, radius 6, no fill until hover, a line icon.
         .when(canGoUp, el => el
-          .child(div().id("files-up-dir").flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
-            .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .child(div().id("files-up-dir").size(26).flex_none().rounded(6).flex().items_center().justify_center().cursor_pointer()
+            .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
             .tooltip("回上一層目錄")
-            .on_click((_e, cx) => this.goParentDir(cx)).child("↑")))
+            .on_click((_e, cx) => this.goParentDir(cx))
+            .child(svg("mods/cfb-files/folder-up.svg").size(15))))
         .when(canGoHome, el => el
-          .child(div().id("files-home-dir").flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
-            .bg(t.raised).text_color(t.accent).hover(s => s.bg(t.hover).text_color(t.foreground))
+          .child(div().id("files-home-dir").size(26).flex_none().rounded(6).flex().items_center().justify_center().cursor_pointer()
+            .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground))
             .tooltip(`返回專案根目錄 (${baseName(this.baseCwd)})`)
-            .on_click((_e, cx) => this.resetToBaseDir(cx)).child("⌂")))
+            .on_click((_e, cx) => this.resetToBaseDir(cx))
+            .child(svg("mods/cfb-files/home.svg").size(15))))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim)
           .child(this.file ?? ""))
         .when(!this.file, el => el.child(
