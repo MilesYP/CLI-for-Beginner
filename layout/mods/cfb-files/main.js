@@ -42,6 +42,26 @@ const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", 
 const LONG = 600000;
 // Renders a new preview gets to show up in panes() before the panel stops waiting for it.
 const PREVIEW_RENDERS = 30;
+// Space avatar colors, as cfb-sidebar draws them, so the title matches the left list.
+const AVATAR_COLORS = {
+  ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def",
+  ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a",
+};
+
+// The active space as the panel's title, drawn as the Plan panel draws it: a color
+// bar and bold name on the space's tinted ground. "Files" when no space is active.
+function spaceTitle(t) {
+  const space = spaces().find((s) => s.active);
+  if (!space) return div().flex_none().font_semibold().child("Files");
+  const key = (shared("space.colors") ?? {})[space.id] ?? "ansi6";
+  const accent = key.startsWith("#") ? key : (AVATAR_COLORS[key] ?? t[key] ?? t.dim);
+  const tint = /^#[0-9a-f]{6}$/i.test(accent) ? accent + "1f" : t.hover;
+  return h_flex().flex_shrink(1).min_w(0).h(34).px(4).pr(10).gap(8).items_center().rounded(8).bg(tint)
+    .tooltip(space.folder ? baseName(space.folder) : space.name)
+    .child(div().w(5).h(20).rounded(3).flex_none().bg(accent))
+    .child(div().min_w(0).truncate().text_size(16.5).font_bold().text_color(t.foreground).child(space.name));
+}
+
 const failed = (what) => (e) => notify({ title: `Couldn't ${what}`, body: String(e?.message ?? e), level: "error" });
 
 async function directory(path, on) {
@@ -715,9 +735,9 @@ export default class Files extends View {
     return v_flex().id("files").relative().size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
       .track_focus(this.menuFocus).on_key_down((e, cx) => this.menuKey(e, cx))
       .on_mouse_down("right", (e, cx) => this.openMenu(e, cx))
-      .child(h_flex().w_full().h(42).flex_none().flex_shrink_0().px(14).gap(6).items_center().border_b(1).border_color(t.border)
+      .child(h_flex().w_full().h(48).flex_none().flex_shrink_0().pl(10).pr(14).gap(6).items_center().border_b(1).border_color(t.border)
         .when(Boolean(this.file), el => el.child(div().id("files-back").w(20).flex_none().cursor_pointer().text_color(t.muted).on_click((_e, cx) => { this.show(null); cx.notify(); }).child("←")))
-        .child(div().flex_none().font_semibold().child("Files"))
+        .child(spaceTitle(t))
         .when(canGoUp, el => el
           .child(div().id("files-up-dir").flex_none().px(6).py(2).rounded(5).cursor_pointer().text_size(11)
             .bg(t.raised).text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
