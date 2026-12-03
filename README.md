@@ -42,6 +42,12 @@
 
 layout 由 Herdr 0.1.16 內建 `main` 改出，版面檔位於 `layout/layouts/cli-for-beginners.json`。
 
+### Files 並排預覽
+
+![左側 AI 對話、中間圖片預覽、右側 Files 高亮同一個檔案](docs/files-preview.png)
+
+對回覆中的圖片路徑按 Cmd＋點擊即可開啟並排預覽。右側 Files 會跟到該圖片所在的資料夾並高亮檔名。圖中的對話、路徑與用量為示範資料。
+
 ### 窄版 Agents 範例
 
 ![窄版 Agents 的空間分組、縮排與狀態點](docs/narrow-agents.png)
