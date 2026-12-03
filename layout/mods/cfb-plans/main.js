@@ -381,27 +381,27 @@ export default class AgentPlans extends View {
     const app = p.app ?? p.agent?.app ?? p.term?.app;
     const unread = (shared("better-sidebar.unread") ?? []).includes(p.terminal);
     const shown = !p.live ? "closed" : unread && status === "idle" ? "done" : status;
-    const head = space && h_flex().h(32).px(8).gap(6).items_center().rounded(6).bg(tint("1f"))
-      .child(div().w(4).h(16).rounded(2).flex_none().bg(accent))
-      .child(div().min_w(0).truncate().text_size(13.5).font_bold().text_color(t.foreground).child(space.name));
-    const row = h_flex().h(28).px(8).gap(8).items_center()
-      .child(programIcon(p.agent?.program ?? p.term?.program, 14, t.foreground))
-      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground)
+    const head = space && h_flex().h(40).px(10).gap(8).items_center().rounded(8).bg(tint("1f"))
+      .child(div().w(5).h(20).rounded(3).flex_none().bg(accent))
+      .child(div().min_w(0).truncate().text_size(16).font_bold().text_color(t.foreground).child(space.name));
+    const row = h_flex().h(34).px(10).gap(9).items_center()
+      .child(programIcon(p.agent?.program ?? p.term?.program, 17, t.foreground))
+      .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_medium().text_color(t.foreground)
         .tooltip(appName(app)).child(where || appName(app)))
-      .when(Boolean(p.agent?.pinned), (el) => el.child(svg("mods/cfb-plans/pin.svg").size(12).flex_none().text_color(t.dim)))
+      .when(Boolean(p.agent?.pinned), (el) => el.child(svg("mods/cfb-plans/pin.svg").size(14).flex_none().text_color(t.dim)))
       .child(this.statusMark(t, shown));
-    return v_flex().gap(2).when(Boolean(head), (el) => el.child(head)).child(row);
+    return v_flex().gap(4).when(Boolean(head), (el) => el.child(head)).child(row);
   }
 
   // The left list's status marks: spinner working, "Needs you" blocked, dot done, ring idle.
   statusMark(t, status) {
-    if (status === "working") return svg(SPINNER).size(12).mx(1).flex_none().text_color(t.working).spin(900);
+    if (status === "working") return svg(SPINNER).size(14).mx(1).flex_none().text_color(t.working).spin(900);
     if (status === "blocked")
       return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold()
         .text_color(t.blocked).flex().items_center().child("Needs you");
-    if (status === "done") return div().size(7).mx(3).flex_none().rounded(4).bg(t.done);
+    if (status === "done") return div().size(9).mx(3).flex_none().rounded(5).bg(t.done);
     if (status === "closed") return div().flex_none().text_size(11).text_color(t.dim).child("closed");
-    return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+    return div().size(9).mx(3).flex_none().rounded(5).border(1.5).border_color(t.idle ?? t.dim);
   }
 
   chips(t, list, selected, tabId) {
