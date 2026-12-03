@@ -9,6 +9,14 @@ import * as fs from "fs/promises";
 
 const PANEL = "plans";            // tab id in the panel-body stack
 const STALE_MS = 30 * 60 * 1000;  // a plan whose agent has gone stays visible for half an hour
+const SUBAGENT_FILE = ".subagents-";
+const SUBAGENT_STATUS = {
+  working: ["Running", "working"], blocked: ["Needs you", "blocked"],
+  reported: ["Reported", "done"], done: ["Done", "done"],
+  pending: ["Pending", "dim"],
+  dispatched: ["Dispatched", "muted"], dispatch_failed: ["Dispatch failed", "blocked"],
+  error: ["Error", "blocked"], idle: ["Idle", "dim"], closed: ["Closed", "dim"],
+};
 const ICON = "mods/agent-plans/plan.svg";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 const REPO = "https://github.com/dendenlarin/herdr-agent-plans";
@@ -24,6 +32,63 @@ const AGENTS = [["claude", "Claude Code"], ["codex", "Codex"], ["agy", "Antigrav
 const hookScript = () => `${appHome().replace(/\/+$/, "")}/mods/agent-plans/hook/plan.py`;
 const dataDir = () => `${appHome().replace(/\/+$/, "")}/data/agent-plans`;
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+const AGY_CHILD_LABEL = /^\s*[└├─\s]*\[(?:子代理|Subagent)\]\s*(.+)$/i;
+
+function planHierarchy(p) {
+  const steps = [];
+  const rows = [...p.subagents];
+  p.steps.forEach((step, index) => {
+    const child = (p.app === "antigravity" || p.source === "update_steps") &&
+      typeof step.text === "string" && step.text.match(AGY_CHILD_LABEL);
+    if (!child) {
+      steps.push({ step, index });
+      return;
+    }
+    const parent = steps.at(-1)?.step;
+    const task = child[1].trim();
+    const status = { completed: "reported", in_progress: "working", pending: "pending" }[step.status];
+    const existing = rows.findIndex((s) => s.app === "antigravity" && !s.parentId &&
+      (s.task === task || s.name === task) && s.stage?.text === parent?.text);
+    if (existing >= 0) {
+      const row = rows[existing];
+      if (row.status === "dispatched" && status && status !== "pending")
+        rows[existing] = { ...row, status };
+      return;
+    }
+    rows.push({
+      id: `agy-plan-${index}`, task, fallback: task,
+      status, stage: parent,
+    });
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const children = new Map();
+  const byStage = new Map();
+  const unassigned = [];
+  for (const row of rows) {
+    const seen = new Set([row.id]);
+    let ancestor = byId.get(row.parentId);
+    while (ancestor && !seen.has(ancestor.id)) {
+      seen.add(ancestor.id);
+      ancestor = byId.get(ancestor.parentId);
+    }
+    if (byId.has(row.parentId) && !ancestor) {
+      if (!children.has(row.parentId)) children.set(row.parentId, []);
+      children.get(row.parentId).push(row);
+      continue;
+    }
+    const matches = row.stage ? steps.filter(({ step }) => row.stage.id != null
+      ? step.id === row.stage.id && step.text === row.stage.text
+      : step.text === row.stage.text) : [];
+    if (matches.length === 1) {
+      const { index } = matches[0];
+      if (!byStage.has(index)) byStage.set(index, []);
+      byStage.get(index).push(row);
+    } else {
+      unassigned.push(row);
+    }
+  }
+  return { steps, children, byStage, unassigned };
+}
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -69,10 +134,12 @@ export default class AgentPlans extends View {
       if (!panels.includes(PANEL)) setShared("workspace.panels", [...panels, PANEL]);
       return;
     }
-    this.plans = []; this.sig = ""; this.watching = false;
+    this.plans = []; this.subagents = new Map(); this.sig = ""; this.watching = false;
     this.pick = {};   // picked agent per tab
     this.confirmClear = null;   // pending confirmation for the bottom Clear button
     this.open = {};   // open stage per plan key (null: all folded)
+    this.openSubagents = new Map();
+    this.lastCodexSync = null;
     this.hooks = null;          // plan.py status reply: { claude: {present, connected}, codex: {...} }
     this.hookError = false;     // python3 failed to run
     this.showConnect = false;   // Connect row opened with the gear
@@ -93,17 +160,35 @@ export default class AgentPlans extends View {
       try {
         const dir = dataDir();
         let names = [];
-        try { names = (await fs.readdir(dir)).filter((n) => n.endsWith(".json") && !n.startsWith(".")); } catch {}
+        try { names = (await fs.readdir(dir)).filter((n) => n.endsWith(".json") &&
+          (!n.startsWith(".") || n.startsWith(SUBAGENT_FILE))); } catch {}
         const plans = [];
+        const subagents = new Map();
         for (const name of names) {
           try {
             const p = JSON.parse(await readTextFile(`${dir}/${name}`));
-            if (Array.isArray(p.steps) && p.steps.length) plans.push({ ...p, key: name.slice(0, -5) });
+            if (name.startsWith(SUBAGENT_FILE)) {
+              if (p.subagents && typeof p.subagents === "object")
+                subagents.set(name.slice(SUBAGENT_FILE.length, -5), p);
+            } else if (Array.isArray(p.steps) && p.steps.length) {
+              plans.push({ ...p, key: name.slice(0, -5) });
+            }
           } catch {}
         }
-        const sig = JSON.stringify(plans);
-        if (sig !== this.sig) { this.sig = sig; this.plans = plans; cx.notify(); }
+        const sig = JSON.stringify([plans, [...subagents]]);
+        if (sig !== this.sig) {
+          this.sig = sig; this.plans = plans; this.subagents = subagents; cx.notify();
+        }
         if (!this.watching) this.watch(dir, cx);
+        // Older Codex turns can miss lifecycle events. Read only the shown local conversation.
+        const focus = focused();
+        const active = plans.find((p) => p.key === (focus?.agent ?? focus?.terminal));
+        const now = Date.now();
+        if (active?.app === "codex" && active.session && active.started && now - active.updated < STALE_MS &&
+            (this.lastCodexSync?.key !== active.key || now - this.lastCodexSync.at >= 3000)) {
+          this.lastCodexSync = { key: active.key, at: now };
+          await exec("python3", [hookScript(), "--terminal", active.key, "codex-sync"]).catch(() => {});
+        }
       } finally { this.loading = false; }
     });
   }
@@ -182,22 +267,60 @@ export default class AgentPlans extends View {
 
   // Plans of the agents in the shown tab: live and recently closed.
   forTab(spaceId, tabId) {
-    const terms = new Map(terminals().map((t) => [t.address, t]));
+    const all = terminals();
+    const terms = new Map(all.map((t) => [t.address, t]));
     const ags = new Map(agents().map((a) => [a.address, a]));
-    const paneTabs = new Map(panes().filter((p) => p.terminal).map((p) => [p.terminal, p.tab]));
-    return this.plans
+    const paneByTerm = new Map(panes().filter((p) => p.terminal).map((p) => [p.terminal, p]));
+    const candidates = new Map(this.plans.map((p) => [p.terminal, p]));
+    const parents = new Set(all.filter((t) => t.parent).map((t) => t.parent));
+    for (const address of new Set([...parents, ...this.subagents.keys()])) {
+      if (!candidates.has(address) && terms.has(address))
+        candidates.set(address, { key: address, terminal: address, steps: [] });
+    }
+    return [...candidates.values()]
       .map((p) => {
         const term = terms.get(p.terminal);
         const agent = ags.get(p.terminal);
-        const space = agent?.space ?? term?.labels?.["herdr.space"] ?? null;
-        const tab = agent?.tab ?? paneTabs.get(p.terminal) ?? term?.labels?.["herdr.tab"] ?? null;
+        const pane = paneByTerm.get(p.terminal);
+        const space = agent?.space ?? term?.labels?.["herdr.space"] ??
+          (pane?.tab === tabId ? spaceId : null);
+        const tab = agent?.tab ?? pane?.tab ?? term?.labels?.["herdr.tab"] ?? null;
+        const history = this.subagents.get(p.terminal);
+        const terminalApp = agent?.app ?? term?.agent;
+        const sameApp = !terminalApp || terminalApp === history?.app ||
+          (history?.app === "antigravity" && ["agy", "gemini", "gemini-cli"].includes(terminalApp));
+        const sameSession = history?.app !== "antigravity" || p.source !== "update_steps" || p.session === history.session;
+        const native = history && sameApp && sameSession
+          ? Object.entries(history.subagents).map(([id, row]) => ({
+            ...row, id: `cli-${id}`, fallback: id, app: history.app,
+            parentId: row.parent_agent_id ? `cli-${row.parent_agent_id}` : null,
+          })).sort((a, b) => (a.started ?? a.updated ?? 0) - (b.started ?? b.updated ?? 0))
+          : [];
+        const descendants = [];
+        const visited = new Set([p.terminal]);
+        for (const parent of visited) {
+          for (const child of all) {
+            if (child.parent !== parent || visited.has(child.address)) continue;
+            visited.add(child.address);
+            descendants.push({
+              id: `term-${child.address}`, name: child.name || child.program?.name,
+              fallback: child.address, task: child.labels?.task || child.task,
+              status: child.state === "live" ? child.status : "closed",
+              parentId: parent === p.terminal ? null : `term-${parent}`,
+            });
+          }
+        }
         // Live while its agent runs there. A shell left behind (the agent exited, or the terminal
         // came back after a reboot under the same address) doesn't keep an old plan up.
-        const live = Boolean(agent) || (term?.state === "live" && term?.agent === p.app);
-        return { ...p, term, agent, space, tab, live };
+        const live = Boolean(agent) || (term?.state === "live" &&
+          (term.agent === p.app || (native.length && terminalApp) || descendants.length > 0));
+        return { ...p, app: p.app ?? (native.length ? history.app : null), term, agent, space, tab, live,
+          activity: Math.max(p.updated ?? 0, native.length ? history.updated ?? 0 : 0),
+          subagents: [...native, ...descendants] };
       })
-      .filter((p) => p.space === spaceId && p.tab === tabId && (p.live || Date.now() - (p.updated ?? 0) < STALE_MS))
-      .sort((a, b) => (Number(b.live) - Number(a.live)) || ((b.updated ?? 0) - (a.updated ?? 0)));
+      .filter((p) => p.space === spaceId && p.tab === tabId && (p.steps.length || p.subagents.length) &&
+        (p.live || Date.now() - p.activity < STALE_MS))
+      .sort((a, b) => (Number(b.live) - Number(a.live)) || b.activity - a.activity);
   }
 
   // ---------- button ----------
@@ -266,21 +389,22 @@ export default class AgentPlans extends View {
       .child(this.mark(t, s.status, spinning));
   }
 
-  stage(t, p, s, i, isOpen, spinning) {
+  stage(t, p, s, i, number, isOpen, spinning) {
     const items = Array.isArray(s.items) ? s.items : [];
     const current = s.status === "in_progress";
     const done = s.status === "completed";
     // For the current step Claude gives an "-ing" form (activeForm).
     const text = current && s.active ? s.active : s.text;
-    const head = h_flex().gap(10).items_start()
-      .child(div().pt(1).child(this.markButton(t, p, s, i, spinning)))
+    const head = h_flex().gap(8).items_start()
+      .child(div().w(20).flex_none().pt(1).text_size(12).text_color(t.dim).child(String(number)))
       .child(div().flex_1().min_w(0).whitespace_normal().line_height(1.35).text_size(14)
         .text_color(done ? t.dim : current ? t.foreground : t.muted)
         .when(current, (el) => el.font_medium())
         .child(text || "—"))
       .when(items.length > 0, (el) => el.child(
-        div().flex_none().pt(1).text_size(12).text_color(t.dim).child(isOpen ? "▾" : `${items.length} ▸`)));
-    const card = v_flex().id(`ap-stage-${p.key}-${i}`).flex_none().gap(8).px(12).py(10).rounded(10)
+        div().flex_none().pt(1).text_size(12).text_color(t.dim).child(isOpen ? "▾" : `${items.length} ▸`)))
+      .child(div().flex_none().pt(1).child(this.markButton(t, p, s, i, spinning)));
+    const card = v_flex().id(`ap-stage-${p.key}-${i}`).flex_none().gap(7).px(12).py(8).rounded(8)
       .bg(current ? t.raised : t.surface)
       .when(items.length > 0, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover))
         .on_click((_e, cx) => { this.open[p.key] = isOpen ? null : i; cx.notify(); }))
@@ -295,14 +419,15 @@ export default class AgentPlans extends View {
   }
 
   plan(t, p) {
-    const steps = p.steps;
+    const hierarchy = planHierarchy(p);
+    const steps = hierarchy.steps.map(({ step }) => step);
     const done = steps.filter((s) => s.status === "completed").length;
-    const curIdx = steps.findIndex((s) => s.status === "in_progress");
+    const curIdx = hierarchy.steps.find(({ step }) => step.status === "in_progress")?.index;
     const status = p.agent?.status ?? (typeof p.term?.status === "string" ? p.term.status : null);
     const spinning = p.live && status === "working";
     const where = p.agent?.tab_name || p.term?.where || "";
     // One stage is open: the clicked one, else the current one.
-    const openIdx = p.key in this.open ? this.open[p.key] : (curIdx >= 0 ? curIdx : null);
+    const openIdx = p.key in this.open ? this.open[p.key] : curIdx;
     const msg = spinning ? p.term?.report?.msg : null;
     const all = done === steps.length;
 
@@ -316,17 +441,50 @@ export default class AgentPlans extends View {
             .child(this.pill(t, status, p.live)))
           .when(Boolean(p.title), (el) => el.child(div().text_size(16).font_semibold().whitespace_normal()
             .line_height(1.3).text_color(t.foreground).child(clip(p.title, 140))))
-          .child(h_flex().gap(10).items_center()
+          .when(steps.length > 0, (el) => el.child(h_flex().gap(10).items_center()
             .child(div().flex_none().text_size(12.5).text_color(t.muted).child(`${done} of ${steps.length}`))
             .child(div().flex_1().h(4).rounded(2).bg(t.border).child(
               div().h(4).rounded(2).bg(all ? t.done : t.working)
-                .w(`${Math.max(2, Math.round((done / steps.length) * 100))}%`)))),
+                .w(`${Math.max(2, Math.round((done / steps.length) * 100))}%`))))),
       )
-      .child(v_flex().gap(6).children(steps.map((s, i) => this.stage(t, p, s, i, openIdx === i, spinning))))
-      .child(all ? this.complete(t, p) : h_flex().gap(8).px(4).text_size(12).text_color(t.dim)
+      .child(v_flex().gap(5).children(hierarchy.steps.map(({ step, index }, ordinal) =>
+        v_flex().gap(3)
+          .child(this.stage(t, p, step, index, ordinal + 1, openIdx === index, spinning))
+          .children((hierarchy.byStage.get(index) ?? []).map((row) =>
+            this.subagentRow(t, p, row, hierarchy.children, 0))))))
+      .children(hierarchy.unassigned.map((row) => this.subagentRow(t, p, row, hierarchy.children, 0)))
+      .child(all && steps.length > 0 ? this.complete(t, p) : h_flex().gap(8).px(4).text_size(12).text_color(t.dim)
         .child(div().flex_1().min_w(0).truncate().child(msg ? clip(msg, 90) : ""))
-        .child(div().flex_none().child(`updated ${ago(p.updated ?? 0)}`))
+        .when(Boolean(p.updated), (el) => el.child(div().flex_none().child(`updated ${ago(p.updated)}`)))
         .child(this.clearButton(t, p.key)));
+  }
+
+  subagentRow(t, p, subagent, children, depth) {
+    const id = `ap-subagent-${p.key}-${subagent.id}`;
+    const branch = children.get(subagent.id) ?? [];
+    const steps = Array.isArray(subagent.steps) ? subagent.steps : [];
+    const [status, color] = SUBAGENT_STATUS[subagent.status] ?? ["Unknown", "dim"];
+    const expandable = branch.length > 0 || steps.length > 0;
+    const open = expandable && (this.openSubagents.get(id) ?? (branch.length > 0));
+    const title = (typeof subagent.task === "string" && subagent.task) ||
+      (subagent.name && subagent.name !== "default" ? subagent.name :
+      `Agent ${subagent.fallback.slice(0, 8)}`);
+    return v_flex().ml(depth === 0 ? 26 : depth < 6 ? 14 : 0).min_w(0).border_l(1).border_color(t.border)
+      .child(h_flex().id(id).px(9).py(5).gap(7).items_center().rounded(6)
+        .when(expandable, (el) => el.cursor_pointer().hover((style) => style.bg(t.hover))
+          .on_click((_e, cx) => { this.openSubagents.set(id, !open); cx.notify(); }))
+        .child(div().flex_none().text_size(12).text_color(t.dim)
+          .child(expandable ? (open ? "▾" : "▸") : "└"))
+        .child(div().flex_1().min_w(0).truncate().text_size(13).tooltip(title).child(title))
+        .child(div().flex_none().text_size(11).text_color(t[color]).child(status)))
+      .when(open, (row) => row
+        .when(steps.length > 0, (el) => el.child(v_flex().gap(4).pl(25).pr(9).pb(6)
+          .children(steps.map((step) => h_flex().gap(6).items_start()
+            .child(div().flex_none().text_size(12)
+              .text_color(step.status === "completed" ? t.done : step.status === "in_progress" ? t.working : t.dim)
+              .child(step.status === "completed" ? "✓" : step.status === "in_progress" ? "●" : "○"))
+            .child(div().flex_1().min_w(0).text_size(12).text_color(t.muted).whitespace_normal().child(step.text))))))
+        .children(branch.map((child) => this.subagentRow(t, p, child, children, depth + 1))));
   }
 
   clearButton(t, key) {
