@@ -8,6 +8,10 @@
 
 ## 長相
 
+![CLI for Beginners 在 Herdr 顯示週末咖啡地圖與完成的 Plan](layout/preview.png)
+
+公開預覽使用示範空間、對話與用量。
+
 ```
 ┌─────────────┬────────────────────────────────┬─────────────┐
 │ Herdr       │ [分頁][分頁] +  Changes Files Plan ⋮      ▣ │  ← cfb-tabs ＋ 面板開關
@@ -36,7 +40,7 @@
 | 右側 To-do（跟著專案的待辦） | `cfb-todos` | herunan/herdr-over9k |
 | 底部狀態列與三段權限開關 | `cfb-status` | 由 Herdr `workspace-status` 客製擴充 |
 
-layout 由 Herdr 0.1.16 內建 `main` 改出（`layout/layouts/estro9k.json`）；內建 `main` 不動。
+layout 由 Herdr 0.1.16 內建 `main` 改出，版面檔位於 `layout/layouts/cli-for-beginners.json`。
 
 ### 窄版 Agents 範例
 
@@ -85,7 +89,7 @@ CLI-for-Beginners/
   AGENTS.md / CLAUDE.md     給 AI 的維護規則（CLAUDE.md 只是入口）
   install.sh / uninstall.sh 安裝與移除（install.sh 只保留最近 2 份備份）
   layout/
-    layouts/estro9k.json    Herdr 版面
+    layouts/cli-for-beginners.json  Herdr 版面
     mods/<8 個 mod>/        版面用到的 mod 與 LICENSE-*
   cli/
     ai-statusline.sh        三套 CLI 共用彩色狀態列（安裝至 ~/.config/ai-statusline/statusline.sh）

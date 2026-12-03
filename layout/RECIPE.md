@@ -2,6 +2,10 @@
 
 A calm, dark Herdr workbench for people who run Claude Code, Codex and Antigravity (`agy`) side by side and are new to the terminal. The left sidebar lists spaces, then every agent grouped by space with its live status, then how much of each AI's quota is left. Terminals sit as rounded cards in the middle. A right panel, closed until asked for, switches between Files (with an in-place preview), Changes, the agent's Plan and To-dos. A status bar at the bottom holds a three-way permission switch for the focused agent.
 
+![CLI for Beginners with a coffee itinerary and a completed Plan](preview.png)
+
+The preview shows a demo workspace with anonymized names and illustrative usage values.
+
 ## What you see
 
 Left to right, top to bottom. Colors are theme names, so the layout follows the person's theme.
