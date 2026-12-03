@@ -10,7 +10,7 @@
 
 ![CLI for Beginners 在 Herdr 顯示週末咖啡地圖與完成的 Plan](layout/preview.png)
 
-公開預覽使用示範空間、對話與用量。
+公開預覽使用示範空間與對話；左側非示範空間的名稱已改成示範名稱。
 
 ```
 ┌─────────────┬────────────────────────────────┬─────────────┐
@@ -31,12 +31,12 @@
 
 | 區塊 | mod | 來源 |
 |---|---|---|
-| 空間（上，兩層資料夾與 Agent 數字角標）、Agent（下，空間標題帶該空間顏色；點 Space 時自動捲到該空間；窄版以 `└` 縮排） | `cfb-sidebar`（Spaces 與 Agents） | munza/herdr-mods（estro） |
+| 空間（上，兩層資料夾與 Agent 數字角標）、Agent（下，空間標題帶該空間顏色、對話以 `├`／`└` 縮排；點 Space 時自動捲到該空間；窄版名稱用縮寫） | `cfb-sidebar`（Spaces 與 Agents） | munza/herdr-mods（estro） |
 | 分頁列與面板按鈕、右上面板開關 | `cfb-tabs`、`cfb-sidebar`（`panel-toggle` view） | munza/herdr-mods（estro） |
-| 左下用量 | `cfb-usage` | herunan/herdr-over9k |
-| 右側 Files | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
+| 左下用量（額度用完仍保留並倒數解鎖） | `cfb-usage` | herunan/herdr-over9k |
+| 右側 Files（標題顯示目前空間） | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
 | 右側 Changes | Herdr 內建 `changes` | Herdr |
-| 右側 Plan（跟著 agent 終端機的任務；標頭照左側 Agents 顯示空間與對話） | `cfb-plans` | dendenlarin/herdr-agent-plans |
+| 右側 Plan（跟著 agent 終端機的任務；頂列顯示空間、下方是對話列） | `cfb-plans` | dendenlarin/herdr-agent-plans |
 | 右側 To-do（跟著專案的待辦） | `cfb-todos` | herunan/herdr-over9k |
 | 底部狀態列與三段權限開關 | `cfb-status` | 由 Herdr `workspace-status` 客製擴充 |
 
@@ -46,13 +46,17 @@ layout 由 Herdr 0.1.16 內建 `main` 改出，版面檔位於 `layout/layouts/c
 
 ![左側 AI 對話、中間圖片預覽、右側 Files 高亮同一個檔案](docs/files-preview.png)
 
-對回覆中的圖片路徑按 Cmd＋點擊即可開啟並排預覽。右側 Files 會跟到該圖片所在的資料夾並高亮檔名。圖中的對話、路徑與用量為示範資料。
+對回覆中的圖片路徑按 Cmd＋點擊即可開啟並排預覽。右側 Files 的標題是目前空間，會跟到該圖片所在的資料夾並高亮檔名。圖中左側非示範空間的名稱已改成示範名稱。
 
 ### 窄版 Agents 範例
 
 ![窄版 Agents 的空間分組、縮排與狀態點](docs/narrow-agents.png)
 
-示意圖使用虛構資料。空間 A、B 已展開，Agent 前方以 `└` 縮排。空間 D 已收合，保留 Agent 數量。
+側欄縮成窄版時，Spaces 與 Agents 都用同一組縮寫，不會出現被切斷的「…」：多個字取字首（CLI-for-Beginners → CfB），單一字取前 4 個字母。Agents 的空間標題是空間色色條加淡底，對話前以 `└` 縮排。圖中名稱為示範資料。
+
+## 版本
+
+目前版本與更新內容見 [GitHub Releases](https://github.com/MilesYP/CLI-for-Beginners/releases)。
 
 ## 安裝、切換、移除
 
