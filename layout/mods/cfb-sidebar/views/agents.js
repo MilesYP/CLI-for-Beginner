@@ -723,7 +723,7 @@ export class Agents {
   groupRows(group, index, view, t) {
     const members = this.folded.has(group.id)
       ? []
-      : group.members.flatMap((a, i) => this.agentWithSubs(a, i, view, t));
+      : group.members.flatMap((a) => this.agentWithSubs(a, view, t));
     return [this.groupHeader(group, index, view, t), ...members];
   }
 
@@ -747,8 +747,7 @@ export class Agents {
     });
   }
 
-  agentWithSubs(a, i, view, t) {
-    if (view.collapsed) return [this.railRow(a, i, view, t)];
+  agentWithSubs(a, view, t) {
     const subs = this.tree(view.all, a.address);
     const row = this.agentRow(a, subs, view, t);
     if (this.folded.has(a.address)) return [row];
@@ -756,13 +755,16 @@ export class Agents {
   }
 
   railGroupRows(group, index, view, t) {
+    const inSpace = group.id.startsWith("sp-");
+    // The 44px rail needs smaller icons to fit the branch and the full status mark.
+    const tight = inSpace && (findNode(layout(), "sidebar")?.size?.px ?? 76) < 72;
     const members = this.folded.has(group.id)
       ? []
-      : group.members.map((a, i) => this.railRow(a, i, view, t));
-    return [this.railGroupHeader(group, index, t), ...members];
+      : group.members.map((a) => this.railRow(a, view, t, inSpace, tight));
+    return [this.railGroupHeader(group, index, t, tight), ...members];
   }
 
-  railGroupHeader(group, index, t) {
+  railGroupHeader(group, index, t, tight) {
     const folded = this.folded.has(group.id);
     const spaceId = group.members[0]?.space;
     const colors = shared("space.colors") ?? {};
@@ -772,13 +774,13 @@ export class Agents {
     return h_flex()
       .id(`rail-grp-${group.id}`)
       .h(24)
-      .px(4)
+      .px(tight ? 1 : 4)
       .mt(index > 0 ? 4 : 0)
       .flex_none()
       .rounded(6)
       .items_center()
       .justify_between()
-      .gap(4)
+      .gap(tight ? 1 : 4)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover))
       .tooltip(`${group.label} (${group.members.length})`)
@@ -786,11 +788,11 @@ export class Agents {
       .child(
         h_flex()
           .items_center()
-          .gap(4)
-          .child(Icon(folded ? "chevron-right" : "chevron-down", 10).text_color(t.dim))
+          .gap(tight ? 0 : 4)
+          .child(Icon(folded ? "chevron-right" : "chevron-down", tight ? 8 : 10).text_color(t.dim))
           .child(
             h_flex()
-              .size(15)
+              .size(tight ? 12 : 15)
               .flex_none()
               .rounded(4)
               .bg(fill)
@@ -802,22 +804,23 @@ export class Agents {
               .child(letter),
           ),
       )
-      .child(div().text_size(10.5).text_color(t.dim).child(String(group.members.length)));
+      .child(div().text_size(tight ? 9 : 10.5).text_color(t.dim).child(String(group.members.length)));
   }
 
-  railRow(a, _i, view, t) {
-    const pic = icon(a.program, 16, t.foreground);
+  railRow(a, view, t, inSpace, tight) {
+    const iconSize = tight ? 10 : 16;
+    const pic = icon(a.program, iconSize, t.foreground);
     const name = this.rowName(a, view.label(a));
     const tip = a.space_name ? `${name} · ${a.space_name}` : name;
     return h_flex()
       .id(`ag-${a.address}`)
       .h(28)
-      .px(6)
+      .px(tight ? 0 : 6)
       .flex_none()
       .rounded(7)
       .items_center()
       .justify_between()
-      .gap(4)
+      .gap(tight ? 1 : 4)
       .cursor_pointer()
       .when(a.focused, (el) => el.bg(t.selected))
       .when(!a.focused, (el) => el.hover((s) => s.bg(t.hover)))
@@ -830,18 +833,32 @@ export class Agents {
         run("pane.focus", { pane: a.pane });
       })
       .child(
-        pic ??
-          h_flex()
-            .size(16)
-            .flex_none()
-            .rounded(4)
-            .bg(t.raised)
-            .items_center()
-            .justify_center()
-            .text_size(9.5)
-            .font_bold()
-            .text_color(t.muted)
-            .child([...(a.program?.name || name || "?")][0]?.toUpperCase() ?? "?"),
+        h_flex()
+          .flex_none()
+          .items_center()
+          .gap(tight ? 1 : 5)
+          .when(inSpace, (el) => el.child(
+            div()
+              .w(tight ? 10 : 12)
+              .flex_none()
+              .text_size(tight ? 8 : 11)
+              .text_color(t.dim)
+              .child("└"),
+          ))
+          .child(
+            pic ??
+              h_flex()
+                .size(iconSize)
+                .flex_none()
+                .rounded(4)
+                .bg(t.raised)
+                .items_center()
+                .justify_center()
+                .text_size(tight ? 8 : 9.5)
+                .font_bold()
+                .text_color(t.muted)
+                .child([...(a.program?.name || name || "?")][0]?.toUpperCase() ?? "?"),
+          ),
       )
       .child(
         h_flex()
