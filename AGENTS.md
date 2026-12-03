@@ -7,15 +7,16 @@
 
 - **Herdr**：使用者的終端機／coding agent 桌面 app（他有時會打成 Herder）。它只讀 `~/.config/herdr-app/`，檔案一改，約 1 秒內自動套用，不用重開 app。
 - **本資料夾是原始檔**，`~/.config/herdr-app/` 裡的是安裝後的複本。**一律改這裡，再跑 `install.sh` 同步**；不要直接改 `~/.config/herdr-app/` 裡的複本，否則下次安裝會被蓋掉。
-- 本資料夾在 ProjectHub 底下，**ProjectHub 的單一寫入者規則適用**（見 §1）。
+- 本資料夾在 ProjectHub 底下，**ProjectHub 的單一寫入者規則適用**（見 §1）；但它是**獨立的 git repo**（遠端 `MilesYP/CLI-for-Beginner`，分支 `main`），被 ProjectHub 的 `.gitignore` 排除，兩邊各自 commit。
+- **定位**：這是使用者自己的 Herdr layout 與 mod 版本，不再跟隨任何上游 repo；版本穩定後會以此發布為他自己的 Herdr layout。線上 `origin/main` 要一直是最新、最完整的版本。
 - Herdr 官方說明：`~/.config/herdr-app/AGENTS.md`，每次 Herdr 啟動都會重寫成該版本的內容。動手前一定要先讀它的相關章節（Layouts、Keys、Commands、Mods），不要憑記憶寫 layout 欄位。
 
 ## 1. 開工前（ProjectHub 規則）
 
 1. 讀 `~/Developer/ProjectHub/AGENTS.md` 與 `STATUS.md`。
-2. `STATUS.md` 的 `coordination.writer_id` 是 `null` 才能開工：登記自己為寫入者，並把工作項目 **PH-004**（Herdr 自訂 layout）的 `owner` 設成自己、`state` 改 `in_progress`。版面調整、更新 mod 都沿用 PH-004；只有目標完全不同的新功能（例如 MCP 串接）才另開新 ID。
-3. `writer_id` 已被別的 session 佔用：保持唯讀，告訴使用者，不要動手。
-4. 收尾：在 PH-004 寫入 `checkpoint`、`verification`、`updated_at`、`updated_by`，`state` 改回 `done`，`owner` 與 `writer_id` 清回 `null`，然後跑 `/usr/bin/ruby tests/validate_status.rb`（在 ProjectHub 根目錄）。
+2. 進度一律透過進度 MCP（`progresshub`）或 `python -m progresshub.cli` 寫入，不手改 STATUS 檔。版面調整、更新 mod 都沿用工作項目 **PH-004**（Herdr 自訂 layout）；只有目標完全不同的新功能（例如 MCP 串接）才另開新 ID。
+3. 收到開工指令才 `claim` PH-004；已有其他負責人時保持唯讀、告訴使用者，要換手走 `takeover`。
+4. 收尾：`checkpoint`（存檔點＋下一步）、`verify_add`／`item_state` 記錄驗證，交接時再 `release`；然後在 ProjectHub 根目錄跑 `/usr/bin/ruby tests/validate_status.rb`。
 5. 文件裡看到 iCloud 舊路徑（`~/Library/Mobile Documents/com~apple~CloudDocs/ProjectHub`），直接改成 `~/Developer/ProjectHub`。
 
 ## 2. 改版面的流程
@@ -29,6 +30,7 @@
    - `herdr-app shot <路徑>.png` 截圖，實際看過畫面再回報。截圖存到 scratchpad；要留作證據才放 `evidence/`。
 5. 要讓使用者立刻看到：`herdr-app do layout.switch '{"name":"estro9k"}'`。
 6. 改了結構，就同步更新 `README.md` 的示意圖和表格。
+7. **確認畫面正確後就 commit 並 push**（使用者 2026-12-03 同意）：在本資料夾 commit（訊息帶 [Claude]／[Codex]／[AGY]，只 add 自己改的路徑，不用 `git add -A`），通過第 4 步驗證後 `git push origin main`。不得留下未 commit 的修改就釋出 PH-004；force push、改寫歷史、新增遠端或分支仍先問。
 
 **救急**：畫面壞掉時，使用者按 `Ctrl+Option+Shift+Esc` 一定會回到內建 `main`。`sh uninstall.sh` 會全部移除，並切回 `main`。
 
@@ -46,7 +48,7 @@
 - 右側面板按鈕在 `tabs` 區塊的 `props.buttons` 裡，每顆的 `action.target` 要對應 `panel-body` 底下某個子區塊的 id。
 - `panel` 寬度維持 368px（可在 280～900 之間），因為這些 mod 是照這個寬度畫的。
 - Herdr 內建的 layout（`main`、`terminals`、`win98`）和內建 mod 是唯讀的，每次啟動都會被還原。不要改它們；要改，先 `herdr-app do layout.clone`。
-- **客製化 mod 保護（嚴禁直接用上游覆蓋）**：`mods/` 裡共有 8 個 mod，其中 **`cria-files-extended`、`cria-file-preview`、`over9k-usage`、`better-sidebar`、`custom-status` 為高度客製化修改版**（包含並排預覽共用原地換圖、`Cmd+點擊` `file://` 連結預覽、右側 `Files` 自動跟隨媒體檔目錄＋高亮＋`↑`/`⌂` 導覽、預覽框與 `Files` 四方向鍵切圖、觸控板兩指捏合 `on_pinch` 縮放、`Auto` 自動預覽篩選、Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤、左側 Agent 列右鍵下拉選單標記未讀藍點、底部狀態列三段權限開關，詳見 `README.md`）。修改時必須在既有程式碼基礎上增修，**絕對不可從上游 repo 重新下載整包覆蓋**。其餘 3 個未修改的第三方 mod 若要修改，也須先在 `README.md` 來源表註明「已修改」。
+- **客製化 mod 保護（嚴禁直接用上游覆蓋）**：`mods/` 裡共有 8 個 mod，除 `over9k-todos` 外都已客製；其中 **`cria-files-extended`、`cria-file-preview`、`over9k-usage`、`better-sidebar`、`better-tabs`、`custom-status`、`agent-plans` 為客製化修改版**（包含並排預覽共用原地換圖、`Cmd+點擊` `file://` 連結預覽、右側 `Files` 自動跟隨媒體檔目錄＋高亮＋`↑`/`⌂` 導覽、預覽框與 `Files` 四方向鍵切圖、觸控板兩指捏合 `on_pinch` 縮放、`Auto` 自動預覽篩選、Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤、左側 Agent 列右鍵下拉選單標記未讀藍點、底部狀態列三段權限開關，詳見 `README.md`）。修改時必須在既有程式碼基礎上增修，**絕對不可從上游 repo 重新下載整包覆蓋**。`better-tabs` 的客製包括分頁自動命名誤判修正、`⋮` 顯示／隱藏清單；`better-sidebar` 另有釘選改為空間內置頂、Show sidebar 對齊。未修改的 `over9k-todos` 若要修改，也須先在 `README.md` 來源表註明「已修改」。
 
 ## 4. 加新 mod 或更新 mod
 
@@ -60,4 +62,4 @@
 - 不要直接改 `~/.config/herdr-app/` 裡由本資料夾安裝的複本。
 - 不要在沒問過使用者的情況下，替他按 Agent Plans 的 Connect、執行 over9k 的 `setup.sh`、安裝 `todo` 指令或 agent 規則。這些會改 `~/.claude/settings.json`、`~/.claude/CLAUDE.md`、`~/.codex/`。
 - 不要改 `~/.claude/statusline-cat.sh` 除了標記 `# herdr-setup: usage cache` 那兩行以外的內容。
-- 不要 commit、push 或部署（ProjectHub 目前沒有 Git）。
+- 不要部署或發布到 herdr.dev；發布 layout 前先問使用者。
