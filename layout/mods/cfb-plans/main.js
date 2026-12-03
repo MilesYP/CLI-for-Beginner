@@ -20,6 +20,11 @@ const SUBAGENT_STATUS = {
 const ICON = "mods/cfb-plans/plan.svg";
 const SPINNER = "mods/workspace-chrome/spinner.svg";
 const REPO = "https://github.com/dendenlarin/herdr-agent-plans";
+// Space avatar colors, as cfb-sidebar draws them, so the session head matches the left list.
+const AVATAR_COLORS = {
+  ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def",
+  ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a",
+};
 
 // Opens a link in the system browser: Herdr has no command for this.
 function openLink(url) {
@@ -365,6 +370,40 @@ export default class AgentPlans extends View {
     return make(t.dim, "idle");
   }
 
+  // The plan's space and session, drawn as the left Agents list draws them: the
+  // space's header (color bar, bold name, tinted ground), then the agent's row.
+  // Display only.
+  sessionHead(t, p, status, where) {
+    const space = p.space ? spaces().find((s) => s.id === p.space) : null;
+    const key = space ? ((shared("space.colors") ?? {})[space.id] ?? "ansi6") : null;
+    const accent = key ? (key.startsWith("#") ? key : (AVATAR_COLORS[key] ?? t[key] ?? t.dim)) : null;
+    const tint = (alpha) => (/^#[0-9a-f]{6}$/i.test(accent ?? "") ? accent + alpha : t.hover);
+    const app = p.app ?? p.agent?.app ?? p.term?.app;
+    const unread = (shared("better-sidebar.unread") ?? []).includes(p.terminal);
+    const shown = !p.live ? "closed" : unread && status === "idle" ? "done" : status;
+    const head = space && h_flex().h(32).px(8).gap(6).items_center().rounded(6).bg(tint("1f"))
+      .child(div().w(4).h(16).rounded(2).flex_none().bg(accent))
+      .child(div().min_w(0).truncate().text_size(13.5).font_bold().text_color(t.foreground).child(space.name));
+    const row = h_flex().h(28).px(8).gap(8).items_center()
+      .child(programIcon(p.agent?.program ?? p.term?.program, 14, t.foreground))
+      .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.foreground)
+        .tooltip(appName(app)).child(where || appName(app)))
+      .when(Boolean(p.agent?.pinned), (el) => el.child(svg("mods/cfb-plans/pin.svg").size(12).flex_none().text_color(t.dim)))
+      .child(this.statusMark(t, shown));
+    return v_flex().gap(2).when(Boolean(head), (el) => el.child(head)).child(row);
+  }
+
+  // The left list's status marks: spinner working, "Needs you" blocked, dot done, ring idle.
+  statusMark(t, status) {
+    if (status === "working") return svg(SPINNER).size(12).mx(1).flex_none().text_color(t.working).spin(900);
+    if (status === "blocked")
+      return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold()
+        .text_color(t.blocked).flex().items_center().child("Needs you");
+    if (status === "done") return div().size(7).mx(3).flex_none().rounded(4).bg(t.done);
+    if (status === "closed") return div().flex_none().text_size(11).text_color(t.dim).child("closed");
+    return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
+  }
+
   chips(t, list, selected, tabId) {
     return h_flex().id("ap-chips").flex_none().gap(2).px(14).pb(10).flex_wrap().children(
       list.map((p) => {
@@ -434,11 +473,7 @@ export default class AgentPlans extends View {
     return v_flex().gap(12)
       .child(
         v_flex().gap(8).px(4)
-          .child(h_flex().gap(8).items_center()
-            .child(programIcon(p.agent?.program ?? p.term?.program, 16, t.foreground))
-            .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.muted)
-              .child(where ? `${appName(p.app)} · ${where}` : appName(p.app)))
-            .child(this.pill(t, status, p.live)))
+          .child(this.sessionHead(t, p, status, where))
           .when(Boolean(p.title), (el) => el.child(div().text_size(16).font_semibold().whitespace_normal()
             .line_height(1.3).text_color(t.foreground).child(clip(p.title, 140))))
           .when(steps.length > 0, (el) => el.child(h_flex().gap(10).items_center()

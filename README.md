@@ -36,7 +36,7 @@
 | 左下用量 | `cfb-usage` | herunan/herdr-over9k |
 | 右側 Files | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
 | 右側 Changes | Herdr 內建 `changes` | Herdr |
-| 右側 Plan（跟著 agent 終端機的任務） | `cfb-plans` | dendenlarin/herdr-agent-plans |
+| 右側 Plan（跟著 agent 終端機的任務；標頭照左側 Agents 顯示空間與對話） | `cfb-plans` | dendenlarin/herdr-agent-plans |
 | 右側 To-do（跟著專案的待辦） | `cfb-todos` | herunan/herdr-over9k |
 | 底部狀態列與三段權限開關 | `cfb-status` | 由 Herdr `workspace-status` 客製擴充 |
 
@@ -80,7 +80,7 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 |---|---|---|---|
 | github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `cfb-sidebar`（原 `better-sidebar`；**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選、點 Space 時 Agents 置頂、空間標題上色）、`cfb-tabs`（原 `better-tabs`；**已修改**：分頁自動命名誤判、⋮ 顯示／隱藏清單） | `layout/mods/LICENSE-herdr-mods` |
 | github.com/herunan/herdr-over9k | `193e9cc`（2026-11-21） | `cfb-usage`（原 `over9k-usage`；**已深度客製**：Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤）、`cfb-todos`（原 `over9k-todos`；未修改） | `layout/mods/LICENSE-herdr-over9k` |
-| github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `cfb-plans`（原 `agent-plans`；已修改：清除確認、三套 CLI 計畫同步、子代理顯示） | `layout/mods/LICENSE-herdr-agent-plans` |
+| github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `cfb-plans`（原 `agent-plans`；已修改：清除確認、三套 CLI 計畫同步、子代理顯示、空間／對話標頭） | `layout/mods/LICENSE-herdr-agent-plans` |
 | github.com/gsydler/herdr-cria | `6cff06a`（2026-11-23） | `cfb-files`（原 `cria-files-extended`；**已深度客製**：並排／分頁切換、自動跟隨預覽檔目錄＋高亮＋`↑`/`⌂` 導覽、方向鍵切檔、`Auto` 自動預覽篩選 UI）、`cfb-preview`（原 `cria-file-preview`；**已深度客製**：同分頁並排共用預覽框原地換檔、`Cmd+點擊` 含 `file://` 連結攔截、`All`/`Media` 與四方向鍵切檔、觸控板兩指捏合 `on_pinch` 縮放） | `layout/mods/LICENSE-herdr-cria` |
 | github.com/jjongkwann/herdr-files-plus | `7563016`（2026-11-23） | HTML 結構預覽＋瀏覽器外開、Markdown Mermaid 離線渲染（整合進 `cfb-preview`） | `layout/mods/LICENSE-herdr-files-plus-jjong` |
 | github.com/ondrapopik/herdr-files-plus | `a21720e`（2026-11-23） | 音訊內嵌播放條（`ffplay`）與影片外開邏輯（整合進 `cfb-preview`） | `layout/mods/LICENSE-herdr-files-plus-ondra` |
