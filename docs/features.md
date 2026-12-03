@@ -37,7 +37,7 @@
 
 ### 2. 左下三合一用量與 Claude Credit 剩餘額度（`cfb-usage`）
 - **Claude `Pro`**：由 `~/.claude/statusline-cat.sh` 結尾呼叫 `~/.claude/herdr-usage-cache.sh` 寫入 `~/.cache/over9k/usage/claude.json`；支援讀取 `organizationType` 顯示 `Pro` 標籤，並根據 `~/.cache/over9k/usage/claude-credit.json` 基準點與 `api-cost.py` 追蹤 **`Credit Est.`** 預估剩餘額度。左下角的 Credit 列預設收起，點 Claude 用量列旁的 `$` 可展開或收合，再點 Credit 列可切換 1d / 1w / 2w / 30d 與查看每日長條圖。
-- **Codex `Plus`**：直接讀取 `~/.codex/sessions/`，不需額外設定。
+- **Codex `Plus`**：直接讀取 `~/.codex/sessions/`，不需額外設定。會掃最近 20 個對話檔、取最新的一筆用量（2026-12-04），額度用完後新開的對話還沒有用量紀錄時，Codex 列也不會消失，仍顯示 100% 與剩餘解鎖時間。
 - **Gemini `Pro`（agy）**：由共用狀態列 `~/.config/ai-statusline/statusline.sh` 結尾呼叫 `~/.gemini/antigravity-cli/herdr-usage-cache.sh` 寫入 `~/.cache/over9k/usage/antigravity.json`。
 
 ### 3. 三套 Agent（Claude Code、agy、Codex）設定、三段權限開關、Hook 與 Credit 額度

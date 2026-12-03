@@ -44,8 +44,12 @@ function sidebarNarrow() {
 }
 const ROW = 28, COMPACT_ROW = 22, LIMIT = 20, TABS = 26, GRAPH = 72;
 
-const CODEX = `f=$(ls -t "$HOME"/.codex/sessions/*/*/*/*.jsonl 2>/dev/null | head -n 1); [ -n "$f" ] || exit 0
-grep -o '"rate_limits":{.*' "$f" | tail -n 1 | sed 's/^"rate_limits"://' | jq -c '{plan: .plan_type, primary, secondary}' 2>/dev/null`;
+// The last rate_limits of each of the 20 newest sessions, a JSON line each. Not just the
+// newest: a session opened after the limit ran out has no reply, hence no reading, and
+// Codex would drop out of the list until it reset (when its time left matters most).
+const CODEX = `ls -t "$HOME"/.codex/sessions/*/*/*/*.jsonl 2>/dev/null | head -n 20 | while IFS= read -r f; do
+grep -o '"rate_limits":{.*' "$f" | tail -n 1 | sed 's/^"rate_limits"://' | jq -c '{plan: .plan_type, primary, secondary}' 2>/dev/null
+done`;
 const CLAUDE_PLAN = `jq -r '.oauthAccount.planDisplayName // .oauthAccount.seatTier // .oauthAccount.organizationType // empty' "$HOME/.claude.json" 2>/dev/null`;
 const CLAUDE_EXTRA = `jq -r '.oauthAccount.hasExtraUsageEnabled // false' "$HOME/.claude.json" 2>/dev/null`;
 const ACCOUNT = `grep -o '"accountUuid": *"[^"]*"' "$HOME/.claude.json" 2>/dev/null | head -n 1 | sed 's/.*"\\([^"]*\\)"$/\\1/'`;
@@ -60,6 +64,16 @@ function further(a, b) {
   const ra = a.resets_at ?? 0, rb = b.resets_at ?? 0;
   if (Math.abs(ra - rb) > 60) return ra > rb ? a : b;
   return (b.used_percentage ?? 0) > (a.used_percentage ?? 0) ? b : a;
+}
+
+// Codex's readings, newest session first, as one: each window the furthest on
+// (further() reads used_percentage, Codex writes used_percent), the plan the newest.
+function codexReading(stdout) {
+  const all = (stdout || "").split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } })
+    .filter((x) => x && (x.primary || x.secondary));
+  if (!all.length) return null;
+  const pick = (key) => all.map((x) => x[key] && { ...x[key], used_percentage: x[key].used_percent }).reduce(further, null);
+  return { plan: all.find((x) => x.plan)?.plan ?? null, primary: pick("primary"), secondary: pick("secondary") };
 }
 
 // Seconds as "3h 54m", "6d 23h", "12m".
@@ -137,7 +151,7 @@ export default class Usage extends View {
     const extra = api ? false : (await exec("sh", ["-c", CLAUDE_EXTRA]).catch(() => null))?.stdout.trim() === "true";
     const credit = extra ? await apiRow(null, true) : null;
     const account = (await exec("sh", ["-c", ACCOUNT]).catch(() => null))?.stdout.trim() || null;
-    const codex = await exec("sh", ["-c", CODEX]).then((r) => JSON.parse(r.stdout || "null")).catch(() => null);
+    const codex = await exec("sh", ["-c", CODEX]).then((r) => codexReading(r.stdout)).catch(() => null);
     const agy = await readJson(`${dir}/antigravity.json`);
     this.mine = { claude, api, plan, credit, account, codex, agy };
     this.build();
