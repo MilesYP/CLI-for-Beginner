@@ -45,3 +45,42 @@ export function spaceFolderRows(rows, state) {
   }
   return byFolder;
 }
+
+export function spaceBlocks(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const id = row.parentSpace ?? row.w.id;
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(row);
+  }
+  return [...groups.values()];
+}
+
+// null is one Space row group, including any worktrees. Keep their native sort.
+// Folders saved before positions were added keep their original order at the end.
+export function folderOrder(folders, spaceCount) {
+  const result = Array(spaceCount).fill(null);
+  const position = (folder) => folder.position ?? Infinity;
+  let previous = -1;
+  for (const folder of [...folders].sort((a, b) => position(a) - position(b))) {
+    previous = Math.max(previous + 1, Math.min(position(folder), result.length));
+    result.splice(previous, 0, folder.id);
+  }
+  return result;
+}
+
+export function moveFolder(state, id, spaceCount, direction) {
+  const folder = state.folders.find((entry) => entry.id === id);
+  if (!folder) return state;
+  const order = folderOrder(state.folders.filter((entry) => entry.parent === folder.parent), spaceCount);
+  const from = order.indexOf(id);
+  const to = from + direction;
+  if (to < 0 || to >= order.length) return state;
+  [order[from], order[to]] = [order[to], order[from]];
+  const positions = new Map(order.map((entry, index) => [entry, index]));
+  return {
+    ...state,
+    folders: state.folders.map((entry) =>
+      positions.has(entry.id) ? { ...entry, position: positions.get(entry.id) } : entry),
+  };
+}

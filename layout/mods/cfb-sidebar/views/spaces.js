@@ -25,7 +25,7 @@ import { DEFAULT_SETTINGS } from "../defaults.js";
 import { findNode } from "./find-node.js";
 import { toggleSidebar } from "./brand.js";
 import { TEXT, Icon, IconButton, Badge, Rail, Menu, MenuLabel, MenuOption, compactIconSize } from "./ui.js";
-import { assignFolder, FOLDER_STATE, readFolders, spaceFolderRows } from "./space-folders.js";
+import { assignFolder, FOLDER_STATE, folderOrder, readFolders, spaceBlocks, spaceFolderRows } from "./space-folders.js";
 
 // How the spaces list is ordered, picked from the menu beside New space and kept in shared
 // state like the agents' sort. Manual is Herdr's own order, the one dragging changes.
@@ -551,21 +551,23 @@ export class Spaces {
       return [group];
     };
     const byFolder = spaceFolderRows(rows.filter((row) => !row.w.machine), state);
+    const level = (parent, depth) => {
+      const blocks = spaceBlocks(byFolder.get(parent));
+      const folders = state.folders.filter((entry) => entry.parent === parent);
+      const byId = new Map(folders.map((folder) => [folder.id, folder]));
+      let space = 0;
+      return folderOrder(folders, blocks.length).flatMap((id) => {
+        if (id === null) return blocks[space++].flatMap((row) => draw(row, depth));
+        const folder = byId.get(id);
+        const count = byFolder.get(id).length + state.folders
+          .filter((entry) => entry.parent === id)
+          .reduce((total, child) => total + byFolder.get(child.id).length, 0);
+        const heading = this.folderRow(folder, count, depth, t, collapsed, tight, blocks.length);
+        return folder.folded ? [heading] : [heading, ...level(id, depth + 1)];
+      });
+    };
     const local = () => {
-      const result = byFolder.get(null).flatMap((row) => draw(row));
-      for (const root of state.folders.filter(({ parent }) => parent === null)) {
-        const children = state.folders.filter(({ parent }) => parent === root.id);
-        const own = byFolder.get(root.id);
-        const count = own.length + children.reduce((total, folder) => total + byFolder.get(folder.id).length, 0);
-        result.push(this.folderRow(root, count, 0, t, collapsed, tight));
-        if (root.folded) continue;
-        result.push(...own.flatMap((row) => draw(row, 1)));
-        for (const child of children) {
-          const members = byFolder.get(child.id);
-          result.push(this.folderRow(child, members.length, 1, t, collapsed, tight));
-          if (!child.folded) result.push(...members.flatMap((row) => draw(row, 2)));
-        }
-      }
+      const result = level(null, 0);
       if (this.pressedFolderSource()) result.push(this.folderDropZone(t, collapsed));
       return result;
     };
@@ -596,10 +598,10 @@ export class Spaces {
     });
   }
 
-  editFolder(folder) {
+  editFolder(folder, spaceCount = 0) {
     openOverlay({
-      mod: "cfb-sidebar", kind: "dialog", width: 355, height: 195,
-      props: { view: "folder-editor", folder },
+      mod: "cfb-sidebar", kind: "dialog", width: 355, height: 220,
+      props: { view: "folder-editor", folder, spaceCount },
     });
   }
 
@@ -636,16 +638,20 @@ export class Spaces {
       .on_mouse_up("left", (_event, cx) => this.finishFolderDrop(id, cx));
   }
 
-  folderRow(folder, count, depth, t, collapsed, tight) {
+  folderRow(folder, count, depth, t, collapsed, tight, spaceCount) {
+    const iconSize = collapsed ? compactIconSize(tight) : 18;
     const row = h_flex()
       .id(`space-folder-${folder.id}`)
-      .h(collapsed ? 30 : 28).flex_none().items_center().rounded(7)
-      .pl(collapsed ? 3 + depth * (tight ? 3 : 6) : 8 + depth * 16)
-      .pr(collapsed ? 2 : 8).gap(collapsed ? 3 : 6)
+      .h(30).flex_none().items_center().rounded(7)
+      .pl(collapsed ? (tight ? 2 : 5) + depth * (tight ? 3 : 6) : 8 + depth * 16)
+      .pr(collapsed ? 4 : 8).gap(collapsed ? 5 : 9).justify_between()
       .cursor_pointer().text_color(t.muted).hover((style) => style.bg(t.hover))
       .when(this.folderOver === folder.id, (el) => el.bg(t.selected))
       .tooltip(`${folder.name} (${count}) · Right-click to edit`)
-      .on_mouse_down("right", (_event, cx) => { cx.stop_propagation(); this.editFolder(folder.id); })
+      .on_mouse_down("right", (_event, cx) => {
+        cx.stop_propagation();
+        this.editFolder(folder.id, spaceCount);
+      })
       .on_click((_event, cx) => {
         if (this.pressed) return;
         const state = readFolders(shared(FOLDER_STATE));
@@ -655,10 +661,13 @@ export class Spaces {
         });
         cx.notify();
       })
-      .child(Icon(folder.folded ? "chevron-right" : "chevron-down", collapsed ? 8 : 11))
-      .child(svg("mods/workspace-chrome/folder.svg").size(collapsed ? compactIconSize(tight) : 15).flex_none())
-      .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().font_medium().child(folder.name)))
-      .when(!collapsed || !tight, (el) => el.child(div().flex_none().text_size(TEXT.badge).child(String(count))));
+      .child(h_flex().size(iconSize).flex_none().rounded(5).bg(t.raised).items_center().justify_center()
+        .child(svg("mods/workspace-chrome/folder.svg").size(iconSize - 4).flex_none()))
+      .when(!collapsed || !tight, (el) => el
+        .child(div().flex_1().min_w(0).truncate().text_size(collapsed ? 11 : TEXT.body)
+          .text_color(collapsed ? t.muted : t.foreground).child(folder.name)))
+      .when(!collapsed, (el) => el.child(div().flex_none().text_size(TEXT.badge).child(String(count))))
+      .child(Icon(folder.folded ? "chevron-right" : "chevron-down", collapsed ? 8 : 11).text_color(t.dim));
     return this.folderTarget(row, folder.id);
   }
 

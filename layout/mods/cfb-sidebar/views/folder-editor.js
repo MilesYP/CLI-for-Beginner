@@ -1,13 +1,14 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex, Input, InputState } from "gpui-base";
 import { closeOverlay, props, setShared, shared, spaces, theme } from "herdr";
-import { emptyFolder, FOLDER_STATE, readFolders, updateFolder } from "./space-folders.js";
+import { emptyFolder, FOLDER_STATE, folderOrder, moveFolder, readFolders, updateFolder } from "./space-folders.js";
 
 export class FolderEditor {
   init() {
-    const { folder, parent } = props();
+    const { folder, parent, spaceCount = 0 } = props();
     this.folder = folder;
     this.parent = parent;
+    this.spaceCount = spaceCount;
     this.input = InputState.new({
       placeholder: "Folder name",
       value: readFolders(shared(FOLDER_STATE)).folders.find((entry) => entry.id === folder)?.name ?? "",
@@ -53,6 +54,14 @@ export class FolderEditor {
     cx.notify();
   }
 
+  move(direction, cx) {
+    const state = readFolders(shared(FOLDER_STATE));
+    const next = moveFolder(state, this.folder, this.spaceCount, direction);
+    if (next === state) return;
+    setShared(FOLDER_STATE, next);
+    cx.notify();
+  }
+
   button(id, label, action, primary = false) {
     const t = theme();
     return h_flex()
@@ -69,13 +78,17 @@ export class FolderEditor {
     const state = readFolders(shared(FOLDER_STATE));
     const folder = state.folders.find((entry) => entry.id === this.folder);
     const canDelete = folder && emptyFolder(state, folder.id, spaces().map((space) => space.id));
+    const order = folder ? folderOrder(state.folders.filter((entry) => entry.parent === folder.parent), this.spaceCount) : [];
+    const position = order.indexOf(this.folder);
     return v_flex()
       .id("space-folder-editor").size_full().p(14).gap(10).bg(t.popover).text_color(t.foreground).text_size(13)
       .child(div().font_semibold().child(folder ? "Rename folder" : this.parent ? "New subfolder" : "New folder"))
       .child(Input.new(this.input).h(32).px(9).rounded(6).bg(t.raised).text_size(13))
       .when(Boolean(this.error), (el) => el.child(div().text_color(t.ansi1).child(this.error)))
-      .when(folder?.parent === null, (el) => el.child(h_flex()
-        .child(this.button("folder-add-child", "New subfolder", (cx) => this.addChild(cx)))))
+      .when(Boolean(folder), (el) => el.child(h_flex().gap(7)
+        .when(position > 0, (row) => row.child(this.button("folder-up", "Move up", (cx) => this.move(-1, cx))))
+        .when(position < order.length - 1, (row) => row.child(this.button("folder-down", "Move down", (cx) => this.move(1, cx))))
+        .when(folder.parent === null, (row) => row.child(this.button("folder-add-child", "New subfolder", (cx) => this.addChild(cx))))))
       .child(h_flex().gap(7).items_center().justify_end()
         .when(Boolean(canDelete), (el) => el.child(this.button("folder-delete", "Delete empty folder", () => this.remove())))
         .child(this.button("folder-cancel", "Cancel", () => this.close()))
