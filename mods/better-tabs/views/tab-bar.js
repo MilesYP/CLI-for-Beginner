@@ -286,14 +286,14 @@ export const tabBarMethods = {
     return toolbar.child(this.moreButton(overflow, t));
   },
 
-  // The ⋮: lists hidden actions, and takes a dragged action to hide it.
+  // The ⋮: lists every action to show or hide, and takes a dragged action to hide it.
   moreButton(overflow, t) {
     const drag = this.actionDrag();
     return this.simple(
       "actions-more",
       Icon("more-vertical", 16),
-      "More actions · drop a toolbar action here to hide it",
-      () => this.openActions(overflow),
+      "Toolbar actions · choose which to show, or drop one here to hide it",
+      () => this.openActions(),
     )
       .when(drag?.active && drag.target?.kind === "overflow", (el) =>
         el.bg(t.selected).border(1).border_color(t.accent),

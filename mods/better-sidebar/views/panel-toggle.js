@@ -29,7 +29,10 @@ export class PanelToggle {
       .id("panel-toggle-bar")
       .size_full()
       .pr(10)
-      .items_center()
+      // Level with the tab bar's first line (its toolbar sits at the top, 29px tall after 6.5px
+      // of padding), so the button stays put when tabs wrap and the row grows taller.
+      .pt(8)
+      .items_start()
       .justify_end()
       .bg(t.chrome)
       .border_b(1)

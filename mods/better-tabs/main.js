@@ -88,7 +88,7 @@ class Tabs extends View {
   }
 
   command(command) {
-    if (command === "overflow") return this.openActions(this.toolbar().overflow);
+    if (command === "overflow") return this.openActions();
     if (!command.startsWith("button:")) return;
     const entry = this.entries().find((button) => button.id === command.slice(7));
     if (entry) this.act(entry.action);

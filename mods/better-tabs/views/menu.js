@@ -1,4 +1,4 @@
-// Toolbar action buttons, and the ⋮ menu that lists the hidden ones with a pin.
+// Toolbar action buttons, and the ⋮ menu that lists every action with a box to show or hide it.
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, setShared, closeOverlay, props } from "herdr";
@@ -77,16 +77,57 @@ export const menuMethods = {
       .on_mouse_up("left", (_e, cx) => cx.stop_propagation());
   },
 
+  // One row of the ⋮ list: a box that shows whether the action is in the toolbar, its icon and
+  // name. Clicking the row shows or hides it; the menu stays open to change several.
+  toggleRow(entry, shown) {
+    const t = theme();
+    const label = entry.label ?? entry.id;
+    return h_flex()
+      .id(`toggle-${entry.id}`)
+      .h(32)
+      .px(8)
+      .gap(8)
+      .flex_none()
+      .w_full()
+      .items_center()
+      .rounded(6)
+      .text_size(TEXT.menu)
+      .text_color(shown ? t.foreground : t.muted)
+      .tooltip(shown ? `${label} · click to hide from the toolbar` : `${label} · click to show in the toolbar`)
+      .accessibility_label(`${shown ? "Hide" : "Show"} ${label}`)
+      .cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .child(
+        div()
+          .size(16)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .rounded(4)
+          .border(1)
+          .border_color(shown ? t.accent : t.dim)
+          .when(shown, (el) => el.bg(t.accent).text_color(t.background ?? t.popover))
+          .when(shown, (el) => el.child(Icon("check", 12))),
+      )
+      .when(Boolean(entry.icon), (el) => el.child(Icon(entry.icon)))
+      .child(div().flex_1().min_w(0).truncate().child(label))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.toggleAction(entry);
+        cx.notify();
+      });
+  },
+
   renderOverflow() {
     const t = theme();
+    // Toolbar order, so the list reads like the toolbar.
+    const order = this.preferences().order;
+    const rank = new Map(order.map((id, index) => [id, index]));
     const entries = this.entries()
       .slice()
-      .sort(
-        (a, b) =>
-          String(a.label ?? a.id).localeCompare(String(b.label ?? b.id), undefined, {
-            sensitivity: "base",
-          }) || a.id.localeCompare(b.id),
-      );
+      .sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+    const hidden = new Set(this.preferences().hidden);
     // A scroll container has no intrinsic content height in a native popup.
     // Give the popup a real size, then scroll only its flexing inner list.
     const list = v_flex().id("actions-menu-list").flex_1().min_h(0).gap(2).overflow_y_scrollbar();
@@ -99,10 +140,9 @@ export const menuMethods = {
           .items_center()
           .text_size(TEXT.menu)
           .text_color(t.dim)
-          .tooltip("Drag a toolbar action onto ⋮ to hide it here.")
-          .child("No hidden actions"),
+          .child("No toolbar actions"),
       );
-    list.children(entries.map((entry) => this.actionButton(entry, true)));
+    list.children(entries.map((entry) => this.toggleRow(entry, !hidden.has(entry.id))));
     return v_flex()
       .id("actions-menu")
       .w(this.settings.menu.width)
@@ -110,9 +150,6 @@ export const menuMethods = {
       .p(5)
       .text_color(t.foreground)
       .bg(t.popover)
-      .on_hover((hovered, cx) => {
-        if (!hovered) this.leaveMenu(cx);
-      })
       .on_mouse_down_out((_event, cx) => this.cancelDrags(cx))
       .child(list);
   },

@@ -3,7 +3,7 @@
 // `shared("better-tabs.names")`, so a name that differs from them is the person's own and is
 // left alone; renaming a tab to nothing hands it back. Logic only: the bar's copy runs
 // `tab.rename` from its timer, never in render.
-import { spaces, panes, run, shared, setShared, home, checking } from "herdr";
+import { spaces, panes, run, shared, setShared, home, checking, knownAgents } from "herdr";
 
 export const NAMES_KEY = "better-tabs.names";
 
@@ -15,6 +15,8 @@ const RETRY_MS = 2000;
 const FORGET_MS = 10000;
 // Longer names are cut, so the name asked for is the name Herdr keeps.
 const MAX_LENGTH = 80;
+// Agent names known before Herdr's agent table has been read.
+const AGENT_NAMES = ["Claude Code", "Codex", "Antigravity", "Gemini CLI", "Gemini"];
 
 // One line, single spaces, no longer than MAX_LENGTH; null when nothing is left.
 export function cleanName(text) {
@@ -85,22 +87,24 @@ function paneName(pane, homePath) {
 // before this mod knew it can be told from one the person named.
 function tabWants(tabPanes, homePath) {
   let best = null;
+  let agent = false;
   const known = new Set();
   for (const pane of tabPanes) {
     const named = paneName(pane, homePath);
     if (!named) continue;
+    if (pane.program?.agent) agent = true;
     const names = [named.name, titleText(pane.title, pane), cleanName(pane.program.name)];
     for (const name of [...names, folderName(pane.cwd, homePath)]) if (name) known.add(name);
     if (named.name && named.rank > (best?.rank ?? 0)) best = named;
   }
-  return { name: best?.name ?? null, known };
+  return { name: best?.name ?? null, known, agent };
 }
 
 // What to ask Herdr for now. records: tab ID → { auto: the name this mod set } or
 // { manual: true }, with { pending, at } while a rename is on its way and { gone } once the tab
 // has closed. They're shared, so every copy of the bar waits for the same request. Returns the
 // renames and the records to keep, without changing what it was given.
-export function planNames(allSpaces, allPanes, records, now, homePath = homeFolder()) {
+export function planNames(allSpaces, allPanes, records, now, homePath = homeFolder(), agentNames = new Set()) {
   const tabs = allSpaces.flatMap((space) => space.tabs ?? []);
   // Herdr lists no tabs only while it starts or restores, so nothing is decided then.
   if (!tabs.length) return { renames: [], records };
@@ -126,12 +130,20 @@ export function planNames(allSpaces, allPanes, records, now, homePath = homeFold
       // The rename didn't land: ask again if the tab still shows the name before it, else the
       // person renamed it meanwhile.
       else if (current === before) record = before === null ? undefined : { auto: before };
+      else if (current !== null && agentNames.has(current)) record = { auto: current };
       else record = current === null ? undefined : { manual: true };
     }
+    // An agent's own name ("Claude Code", "Codex") is what the new-tab menu puts on a tab before
+    // the agent has started: nobody typed it, so it never makes a tab the person's own.
+    const programName = Boolean(current && agentNames.has(current));
     if (!tab.named) record = undefined;
     else if (!record) {
-      if (wants.known.size) record = wants.known.has(current) ? { auto: current } : { manual: true };
-    } else if (record.auto !== undefined && current !== record.auto) record = { manual: true };
+      if (programName || wants.known.has(current)) record = { auto: current };
+      // Until an agent runs in the tab (it may still be starting), its name decides nothing.
+      else if (wants.known.size && wants.agent) record = { manual: true };
+    } else if (record.manual && programName) record = { auto: current };
+    else if (record.auto !== undefined && current !== record.auto)
+      record = programName ? { auto: current } : { manual: true };
     if (record?.manual) {
       next[tab.id] = record;
       continue;
@@ -161,8 +173,17 @@ export const nameMethods = {
   nameTabs(now = Date.now()) {
     // Until the installed settings are read, auto_name may be off.
     if (checking() || !this.settingsReady || !this.settings.tabs.auto_name) return;
+    if (!this.agentNames) {
+      this.agentNames = new Set(AGENT_NAMES);
+      knownAgents()
+        .then((list) => {
+          for (const agent of list ?? []) if (agent?.name) this.agentNames.add(agent.name);
+        })
+        .catch(() => {});
+    }
+    for (const pane of panes()) if (pane.program?.agent && pane.program.name) this.agentNames.add(pane.program.name);
     const saved = shared(NAMES_KEY) ?? {};
-    const { renames, records } = planNames(spaces(), panes(), saved, now);
+    const { renames, records } = planNames(spaces(), panes(), saved, now, undefined, this.agentNames);
     for (const { id, name } of renames) {
       try {
         run("tab.rename", { id, name });

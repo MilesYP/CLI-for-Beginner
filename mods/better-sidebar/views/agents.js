@@ -178,6 +178,9 @@ function gatherGroups(list, groupOf, sortId) {
     const { id } = groupOf(a);
     gathered.set(id, [...(gathered.get(id) ?? []), a]);
   }
+  // A pinned agent leads its own group instead of leaving it.
+  for (const [id, members] of gathered)
+    gathered.set(id, [...members.filter((a) => a.pinned), ...members.filter((a) => !a.pinned)]);
   const ids = [...gathered.keys()];
   if (sortId === "prefix")
     ids.sort((x, y) => (x === "prefix-none") - (y === "prefix-none") || x.localeCompare(y));
@@ -620,8 +623,11 @@ export class Agents {
     for (const a of shown) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const label = agentLabel(paneByTab, tabCounts);
     const groupOf = grouping(sort.id, label);
-    const rest = groupOf ? gatherGroups(unpinned, groupOf, sort.id) : unpinned;
-    const list = [...pinned, ...rest];
+    // Grouped lists keep a pinned agent in its own space, at the top; only the
+    // priority list, which has no spaces, gathers pins in a group of their own.
+    const ownPins = groupOf ? [] : pinned;
+    const rest = groupOf ? gatherGroups(ordered, groupOf, sort.id) : unpinned;
+    const list = [...ownPins, ...rest];
     return {
       sort,
       count: shown.length,
@@ -633,7 +639,7 @@ export class Agents {
       shown: focused()?.agent,
       list,
       label,
-      groups: this.makeGroups(pinned, rest, groupOf, byPriority, urgency),
+      groups: this.makeGroups(ownPins, rest, groupOf, byPriority, urgency),
     };
   }
 
@@ -878,6 +884,10 @@ export class Agents {
       })
       .when(Boolean(pic), (el) => el.child(this.agentIcon(a, pic, subs)))
       .child(this.agentName(a, view, t))
+      // Pinned agents stay in their space: a small pin tells them apart there.
+      .when(!hovered && a.pinned && !view.byPriority, (el) =>
+        el.child(Icon("pin", 11).flex_none().text_color(t.dim)),
+      )
       .when(Boolean(machine), (el) =>
         el.child(div().text_size(TEXT.badge).text_color(t.dim).child(machine)),
       )

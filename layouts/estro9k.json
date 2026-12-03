@@ -133,16 +133,17 @@
                   },
                   "buttons": [
                     {
-                      "id": "files",
-                      "label": "Files",
-                      "icon": "file",
+                      "id": "todos",
+                      "label": "To-do",
+                      "icon": "mods/workspace-chrome/circle-check.svg",
                       "group": "panels",
                       "action": {
                         "type": "panel",
                         "container": "panel",
                         "stack": "panel-body",
-                        "target": "files"
-                      }
+                        "target": "todos"
+                      },
+                      "hidden": true
                     },
                     {
                       "id": "changes",
@@ -157,6 +158,18 @@
                       }
                     },
                     {
+                      "id": "files",
+                      "label": "Files",
+                      "icon": "file",
+                      "group": "panels",
+                      "action": {
+                        "type": "panel",
+                        "container": "panel",
+                        "stack": "panel-body",
+                        "target": "files"
+                      }
+                    },
+                    {
                       "id": "plans",
                       "label": "Plan",
                       "icon": "mods/agent-plans/plan.svg",
@@ -166,18 +179,6 @@
                         "container": "panel",
                         "stack": "panel-body",
                         "target": "plans"
-                      }
-                    },
-                    {
-                      "id": "todos",
-                      "label": "To-do",
-                      "icon": "mods/workspace-chrome/circle-check.svg",
-                      "group": "panels",
-                      "action": {
-                        "type": "panel",
-                        "container": "panel",
-                        "stack": "panel-body",
-                        "target": "todos"
                       }
                     }
                   ]

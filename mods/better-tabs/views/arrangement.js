@@ -1,6 +1,6 @@
 // Which toolbar actions show, and in what order, saved per layout and toolbar.
 import { shared, setShared, openOverlay } from "herdr";
-import { toolbarPreferences, toolbarPartition, placeToolbarAction } from "../actions/toolbar.js";
+import { toolbarPreferences, toolbarPartition, placeToolbarAction, hideToolbarAction } from "../actions/toolbar.js";
 
 const PREFERENCES_KEY = "better-tabs.toolbar";
 // Each row is 32px, with 2px gaps and 5px padding on each edge.
@@ -11,8 +11,22 @@ export const arrangementMethods = {
     return this.config().toolbarScope ?? JSON.stringify([shared("layout") ?? "default", "main"]);
   },
 
+  // Until the person changes the toolbar, an action marked `hidden` in the layout starts hidden.
   preferences() {
-    return toolbarPreferences(shared(PREFERENCES_KEY)?.[this.toolbarScope()]);
+    const saved = shared(PREFERENCES_KEY)?.[this.toolbarScope()];
+    if (saved) return toolbarPreferences(saved);
+    const all = this.config().mode === "overflow" ? (this.config().allButtons ?? this.entries()) : this.entries();
+    return toolbarPreferences({ hidden: all.filter((entry) => entry.hidden).map((entry) => entry.id) });
+  },
+
+  // Shows a hidden action where it was, or hides a shown one.
+  toggleAction(entry) {
+    const saved = this.preferences();
+    this.savePreferences(
+      saved.hidden.includes(entry.id)
+        ? { ...saved, hidden: saved.hidden.filter((id) => id !== entry.id) }
+        : hideToolbarAction(saved, entry.id),
+    );
   },
 
   savePreferences(value) {
@@ -35,7 +49,9 @@ export const arrangementMethods = {
     this.savePreferences(placeToolbarAction(entries, this.preferences(), entry.id, target, after));
   },
 
-  openActions(entries) {
+  // The ⋮ lists every action, each with a box to show or hide it in the toolbar.
+  openActions() {
+    const entries = this.entries();
     const bounds = this.moreBounds;
     // A popup is another copy of this mod. Pass its originating scope and full
     // action list so pinning can update the toolbar after the popup closes.

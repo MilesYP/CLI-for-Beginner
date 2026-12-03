@@ -33,7 +33,7 @@
 
 ```
 ┌─────────────┬────────────────────────────────┬─────────────┐
-│ Herdr       │ [分頁][分頁] +  Files Changes Plan To-do  ▣ │  ← better-tabs ＋ 面板開關
+│ Herdr       │ [分頁][分頁] +  Changes Files Plan ⋮      ▣ │  ← better-tabs ＋ 面板開關
 ├─────────────┼────────────────────────────────┼─────────────┤
 │ Spaces      │                                │ 右側面板    │
 │  （空間）   │      終端機（卡片樣式）         │ 一次顯示一個│
@@ -111,6 +111,13 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
     3. **`🚀 最高權限`（烈焰橘紅底 `#EA580C`）**：當前對話 session 自動放行所有工具與指令。
 - **左側 Agent 列右鍵選單「恢復成未讀樣式（藍點）」（`mods/better-sidebar/views/agents.js`）**：
   - 在左側 `Agents` 清單中對任一 Agent 按**滑鼠右鍵**會彈出下拉選單，可點選 **`標記為未讀（顯示藍點）`** 將已讀的空心灰圓環恢復為未讀實心藍點與亮白標題（並提供 **`標記為已讀（清除藍點）`** 與 **`釘選到最上方 / 取消釘選`**）；下次左鍵點擊該 Agent 查看對話時會自動恢復為已讀。
+- **左側 Agent 釘選改為空間內置頂（`mods/better-sidebar/views/agents.js`，2026-12-03）**：
+  - 依空間分組時，釘選的對話留在原本的空間、排在該空間第一個，名稱旁顯示小圖釘；不再另開「Pinned」區塊。只有「Priority」排序（沒有空間分組）才集中到 Pinned。
+- **分頁名稱跟著 AI 對話主題（`mods/better-tabs/actions/names.js`，2026-12-03）**：
+  - 分頁名稱若剛好是 AI 程式名（Claude Code、Codex、Antigravity 等，新增選單開分頁時的預設名），一律當成自動命名，會繼續跟著對話主題更新；AI 還沒啟動完成前不判定「手動命名」。你自己改過的名字仍保留不動。
+- **右上工具列（`layouts/estro9k.json` ＋ `mods/better-tabs/views/menu.js`，2026-12-03）**：
+  - 順序為 To-do → Changes → Files → Plan，To-do 預設隱藏。
+  - `⋮` 列出全部功能，每項前有勾選框，點一下就顯示或隱藏，選單不會關閉，可連續調整；設定依 layout 記住（`shared` 的 `better-tabs.toolbar`）。
 - **Codex 複製內容自動標色與深色主題（`statusline/codex-AGENTS.md` ＋ `cli-beginner-dark.tmTheme`）**：
   - `install.sh` 會自動安裝 `~/.codex/themes/cli-beginner-dark.tmTheme` 並將 `~/.codex/config.toml` 的 `theme` 設為 `"cli-beginner-dark"`（為多行複製區塊加上深藍底色與亮青色文字），同時更新 `~/.codex/AGENTS.md` 規定 `📋 ：` 後方的待複製內容一律以反引號包住上色。
 - **共用彩色狀態列（`statusline/`）**：
@@ -157,7 +164,9 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 ## 各面板注意事項
 
 - **Plan**：在面板 ⚙ 裡按對應 CLI 的 Connect，即可連接 Claude Code、Codex 或 Antigravity CLI。連接器會備份對應的設定，再按一次可移除。資料在 `~/.config/herdr-app/data/agent-plans/`，一週未更新自動刪。
-  - 進行中和已完成的計畫都可從面板底部清除。點 `Clear` 會顯示 `Clear?`，3 秒內再點一次才會刪除目前終端的計畫，逾時會恢復成 `Clear`。清除後可在同一個對話繼續工作，新的計畫會再次出現在面板。
+  - **子代理** 縮排在對應的 Plan 步驟下。能辨識派工關係時，下一層子代理會再縮排一層。點列可展開其分支及 CLI 回報的完整步驟清單。主進度條只計算主步驟；缺少對應任務的子代理顯示在主步驟末尾。Antigravity CLI 也能顯示原 Plan 中以 `[子代理]` 標記的列，其內建 `/agents` 可查看更多狀態。
+  - 已連線的 CLI 在 Plan 設定顯示 ↻ 時，可按一次更新事件設定。Codex 若要求信任新事件，從 `/hooks` 核准。重新開啟 CLI 對話再測試派工。
+  - 進行中和已完成的計畫都可清除。點 `Clear` 會顯示 `Clear?`，3 秒內再點一次才會清除目前終端的計畫與已記錄的 CLI 子代理事件，逾時會恢復成 `Clear`。清除後可在同一個對話繼續工作，新的計畫會再次出現在面板。
   - 已連接的 AI 每輪自行判斷是否需要拆步驟。拆步驟時即把工作計畫同步到 Plan，涵蓋調查、規劃、除錯、實作與驗證，並隨進度更新。單純問答可直接回答。若原生任務工具不可用，AI 可用 mod 自帶的 `plan.py set` 和 `plan.py next` 更新面板。
   - 接回 Codex 舊對話時，Plan 會向 Herdr 查詢現行終端。舊終端已關閉時，會依工作目錄與對話資訊重新定位分頁。
   - Antigravity CLI 透過原生 `update_steps` 更新 Plan。
@@ -169,14 +178,14 @@ sh uninstall.sh               # 切回 main 並移除；資料檔保留
 
 | repo | commit | 取用內容 | 授權 |
 |---|---|---|---|
-| github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `better-sidebar`（**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選）、`better-tabs`（未修改） | `mods/LICENSE-herdr-mods` |
+| github.com/munza/herdr-mods | `f3e7881`（2026-11-23） | `better-sidebar`（**已客製**：Agent 列右鍵下拉選單標記未讀藍點／已讀／釘選）、`better-tabs`（**已修改**：分頁自動命名誤判、⋮ 顯示／隱藏清單） | `mods/LICENSE-herdr-mods` |
 | github.com/herunan/herdr-over9k | `193e9cc`（2026-11-21） | `over9k-usage`（**已深度客製**：Claude `Pro` 標籤與 `Credit Est.` 剩餘額度追蹤）、`over9k-todos`（未修改） | `mods/LICENSE-herdr-over9k` |
-| github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `mods/agent-plans`（未修改） | `mods/LICENSE-herdr-agent-plans` |
+| github.com/dendenlarin/herdr-agent-plans | `b48d853`（2026-11-20） | `mods/agent-plans`（已修改：清除確認、三套 CLI 計畫同步、子代理顯示） | `mods/LICENSE-herdr-agent-plans` |
 | github.com/gsydler/herdr-cria | `6cff06a`（2026-11-23） | `cria-files-extended`（**已深度客製**：並排／分頁切換、自動跟隨預覽檔目錄＋高亮＋`↑`/`⌂` 導覽、方向鍵切檔、`Auto` 自動預覽篩選 UI）、`cria-file-preview`（**已深度客製**：同分頁並排共用預覽框原地換檔、`Cmd+點擊` 含 `file://` 連結攔截、`All`/`Media` 與四方向鍵切檔、觸控板兩指捏合 `on_pinch` 縮放） | `mods/LICENSE-herdr-cria` |
 | github.com/jjongkwann/herdr-files-plus | `7563016`（2026-11-23） | HTML 結構預覽＋瀏覽器外開、Markdown Mermaid 離線渲染（整合進 `cria-file-preview`） | `mods/LICENSE-herdr-files-plus-jjong` |
 | github.com/ondrapopik/herdr-files-plus | `a21720e`（2026-11-23） | 音訊內嵌播放條（`ffplay`）與影片外開邏輯（整合進 `cria-file-preview`） | `mods/LICENSE-herdr-files-plus-ondra` |
 
-> ⚠️ **防覆蓋提醒**：`cria-files-extended`、`cria-file-preview`、`over9k-usage`、`better-sidebar` 與 `custom-status` 均包含針對使用習慣的客製化功能，**不可直接拿上游 repo 原版覆蓋**。未修改的 3 個 mod（`better-tabs`、`over9k-todos`、`agent-plans`）若需更新，可下載對應資料夾覆蓋後執行 `sh install.sh`。
+> ⚠️ **防覆蓋提醒**：`cria-files-extended`、`cria-file-preview`、`over9k-usage`、`better-sidebar`、`custom-status` 與 `agent-plans` 均包含客製化功能，**不可直接拿上游 repo 原版覆蓋**。`better-tabs` 也已客製，不再跟隨上游；`over9k-todos` 若需更新，可下載對應資料夾覆蓋後執行 `sh install.sh`。
 
 ## 資料夾
 
