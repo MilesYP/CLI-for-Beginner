@@ -24,7 +24,7 @@ import { loadSettings, duration } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
 import { findNode } from "./find-node.js";
 import { toggleSidebar } from "./brand.js";
-import { TEXT, Icon, IconButton, Badge, Rail, Menu, MenuLabel, MenuOption, compactIconSize } from "./ui.js";
+import { TEXT, Icon, IconButton, Badge, Rail, Menu, MenuLabel, MenuOption, compactIconSize, shortName } from "./ui.js";
 import { assignFolder, FOLDER_STATE, folderOrder, readFolders, spaceBlocks, spaceFolderRows } from "./space-folders.js";
 
 // How the spaces list is ordered, picked from the menu beside New space and kept in shared
@@ -1179,7 +1179,8 @@ export class Spaces {
       .text_size(size >= 20 ? 12 : TEXT.avatar)
       .font_bold()
       .text_color("#ffffff")
-      .child([...w.name][0]?.toUpperCase() ?? "?");
+      // The first letter, past a leading "/" or "~": /ProjectHub shows P.
+      .child(shortName(w.name, 1).toUpperCase());
     const mark = h_flex().relative().size(size).flex_none().items_center().justify_center()
       .child(branch ? Icon("branch", 13).text_color(t.dim) : avatar);
     if (!badge) return mark;
@@ -1237,13 +1238,15 @@ export class Spaces {
                   .loop("left", { from: 0, to: -shift, period: Math.max(2200, Math.round(shift * 45)) })
                   .child(w.name),
               )
+          // Not hovered: a short name that fits, not a name cut off with "…".
           : div()
               .flex_1()
               .min_w(0)
-              .truncate()
-              .text_size(11)
+              .whitespace_nowrap()
+              .text_size(11.5)
+              .font_semibold()
               .text_color(w.active ? t.foreground : t.muted)
-              .child(w.name),
+              .child(shortName(w.name)),
       ));
     return this.withDragging(row, w, parentSpace);
   }

@@ -118,6 +118,21 @@ export function GroupHeader({
     .child(Icon(folded ? "chevron-right" : "chevron-down", 12).text_color(accent ?? t.dim));
 }
 
+// A space's name in at most `max` characters for the narrow rail, never cut with "…":
+// the initials of several words (CLI-for-Beginners → CfB, ProjectHub → PH), else the
+// word's start (Quantitative → Quan); Chinese names keep their first two characters.
+export function shortName(name, max = 4) {
+  const clean = String(name ?? "").replace(/^[^\p{L}\p{N}]+/u, "");
+  if (!clean) return [...String(name ?? "")][0] ?? "?";
+  if (/^[\u3400-\u9fff\uf900-\ufaff]/.test(clean)) return [...clean].slice(0, 2).join("");
+  const words = clean
+    .split(/[\s\-_/.]+/)
+    .flatMap((w) => w.split(/(?<=[a-z])(?=[A-Z])/))
+    .filter(Boolean);
+  if (words.length > 1) return words.map((w) => [...w][0]).join("").slice(0, max);
+  return [...clean].slice(0, max).join("");
+}
+
 // One step of a tree's line, in front of a nested row: "│" carries on past it,
 // "├" branches to it, "└" ends at it, "" leaves the column blank. `mid` is how far
 // down the row its title sits, where the branch turns.
