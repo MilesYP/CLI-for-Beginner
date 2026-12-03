@@ -373,24 +373,31 @@ export default class AgentPlans extends View {
   // The plan's space and session, drawn as the left Agents list draws them: the
   // space's header (color bar, bold name, tinted ground), then the agent's row.
   // Display only.
+  // The plan's space, for the panel's top bar: color bar, bold name, tinted ground.
+  // Null when the plan has no space.
+  spaceHead(t, p) {
+    const space = p?.space ? spaces().find((s) => s.id === p.space) : null;
+    if (!space) return null;
+    const key = (shared("space.colors") ?? {})[space.id] ?? "ansi6";
+    const accent = key.startsWith("#") ? key : (AVATAR_COLORS[key] ?? t[key] ?? t.dim);
+    const tint = /^#[0-9a-f]{6}$/i.test(accent) ? accent + "1f" : t.hover;
+    // px(4) here and pl(12) on the bar put the color bar on the plan's left edge.
+    return h_flex().flex_1().min_w(0).h(34).px(4).pr(10).gap(8).items_center().rounded(8).bg(tint)
+      .child(div().w(5).h(20).rounded(3).flex_none().bg(accent))
+      .child(div().min_w(0).truncate().text_size(16.5).font_bold().text_color(t.foreground).child(space.name));
+  }
+
   sessionHead(t, p, status, where) {
-    const space = p.space ? spaces().find((s) => s.id === p.space) : null;
-    const key = space ? ((shared("space.colors") ?? {})[space.id] ?? "ansi6") : null;
-    const accent = key ? (key.startsWith("#") ? key : (AVATAR_COLORS[key] ?? t[key] ?? t.dim)) : null;
-    const tint = (alpha) => (/^#[0-9a-f]{6}$/i.test(accent ?? "") ? accent + alpha : t.hover);
     const app = p.app ?? p.agent?.app ?? p.term?.app;
     const unread = (shared("better-sidebar.unread") ?? []).includes(p.terminal);
     const shown = !p.live ? "closed" : unread && status === "idle" ? "done" : status;
-    const head = space && h_flex().h(40).px(10).gap(8).items_center().rounded(8).bg(tint("1f"))
-      .child(div().w(5).h(20).rounded(3).flex_none().bg(accent))
-      .child(div().min_w(0).truncate().text_size(16).font_bold().text_color(t.foreground).child(space.name));
-    const row = h_flex().h(34).px(10).gap(9).items_center()
+    // No padding: the icon lines up with the plan title below.
+    return h_flex().h(30).gap(8).items_center()
       .child(programIcon(p.agent?.program ?? p.term?.program, 17, t.foreground))
-      .child(div().flex_1().min_w(0).truncate().text_size(14.5).font_medium().text_color(t.foreground)
+      .child(div().flex_1().min_w(0).truncate().text_size(15).font_medium().text_color(t.foreground)
         .tooltip(appName(app)).child(where || appName(app)))
       .when(Boolean(p.agent?.pinned), (el) => el.child(svg("mods/cfb-plans/pin.svg").size(14).flex_none().text_color(t.dim)))
       .child(this.statusMark(t, shown));
-    return v_flex().gap(4).when(Boolean(head), (el) => el.child(head)).child(row);
   }
 
   // The left list's status marks: spinner working, "Needs you" blocked, dot done, ring idle.
@@ -474,7 +481,7 @@ export default class AgentPlans extends View {
       .child(
         v_flex().gap(8).px(4)
           .child(this.sessionHead(t, p, status, where))
-          .when(Boolean(p.title), (el) => el.child(div().text_size(16).font_semibold().whitespace_normal()
+          .when(Boolean(p.title), (el) => el.child(div().text_size(14).font_semibold().whitespace_normal()
             .line_height(1.3).text_color(t.foreground).child(clip(p.title, 140))))
           .when(steps.length > 0, (el) => el.child(h_flex().gap(10).items_center()
             .child(div().flex_none().text_size(12.5).text_color(t.muted).child(`${done} of ${steps.length}`))
@@ -576,8 +583,9 @@ export default class AgentPlans extends View {
     const row = this.connectRow(t);
 
     return v_flex().id("ap-root").size_full().bg(t.background).text_color(t.foreground)
-      .child(h_flex().h(44).flex_none().pl(18).pr(10).gap(2).items_center()
-        .child(div().flex_1().text_size(14).font_semibold().child("Plan"))
+      // The top bar carries the plan's space in place of a "Plan" title; the tools stay right.
+      .child(h_flex().h(48).flex_none().pl(12).pr(10).gap(6).items_center()
+        .child(this.spaceHead(t, selected) ?? div().flex_1().pl(6).text_size(14).font_semibold().child("Plan"))
         .child(div().id("ap-agents").size(26).rounded(6).flex().items_center().justify_center()
           .text_color(this.showConnect ? t.foreground : t.dim).cursor_pointer().tooltip("Connected agents")
           .hover((s) => s.bg(t.hover).text_color(t.foreground))

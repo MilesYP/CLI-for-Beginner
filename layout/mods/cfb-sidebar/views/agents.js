@@ -21,7 +21,7 @@ import {
 import { findNode } from "./find-node.js";
 import { loadSettings } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
-import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption, compactIconSize } from "./ui.js";
+import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption, Rail, compactIconSize } from "./ui.js";
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (findNode(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
@@ -800,9 +800,17 @@ export class Agents {
   }
 
   groupRows(group, index, view, t) {
-    const members = this.folded.has(group.id)
-      ? []
-      : group.members.flatMap((a) => this.agentWithSubs(a, view, t));
+    if (this.folded.has(group.id)) return [this.groupHeader(group, index, view, t)];
+    // Under a space's header, each agent hangs from a tree line, as in the narrow rail:
+    // "├" to each, "└" to the last, "│" carried past an agent's sub-agents.
+    const tree = !view.byPriority;
+    const nest = (kind, row) => h_flex().child(Rail(kind)).child(row.flex_1().min_w(0));
+    const members = group.members.flatMap((a, i) => {
+      const [row, ...subs] = this.agentWithSubs(a, view, t);
+      if (!tree) return [row, ...subs];
+      const last = i === group.members.length - 1;
+      return [nest(last ? "└" : "├", row), ...subs.map((sub) => nest(last ? "" : "│", sub))];
+    });
     return [this.groupHeader(group, index, view, t), ...members];
   }
 
@@ -845,47 +853,34 @@ export class Agents {
     return [this.railGroupHeader(group, index, t, tight), ...members];
   }
 
+  // Narrow rail: the space as a color bar on its tinted ground, with the first
+  // letter of its name in capitals, and the fold arrow on the right.
   railGroupHeader(group, index, t, tight) {
     const folded = this.folded.has(group.id);
     const spaceId = group.members[0]?.space;
-    const colors = shared("space.colors") ?? {};
-    const colorKey = spaceId ? (colors[spaceId] ?? "ansi6") : null;
-    const fill = colorKey ? (colorKey.startsWith("#") ? colorKey : (AVATAR_COLORS[colorKey] ?? t[colorKey])) : t.raised;
-    const letter = [...(group.label || "?")][0]?.toUpperCase() ?? "?";
+    const fill = this.spaceAccent(spaceId, t) ?? t.dim;
+    const tint = /^#[0-9a-f]{6}$/i.test(fill) ? fill + "1f" : t.hover;
+    const name = group.label || "?";
+    const letter = (name.match(/[A-Za-z]/)?.[0] ?? [...name][0] ?? "?").toUpperCase();
     return h_flex()
       .id(`rail-grp-${group.id}`)
       .h(28)
-      .px(tight ? 1 : 4)
+      .pl(tight ? 2 : 4)
+      .pr(tight ? 1 : 4)
       .mt(index > 0 ? 4 : 0)
       .flex_none()
       .rounded(6)
+      .bg(tint)
       .items_center()
-      .justify_between()
-      .gap(tight ? 1 : 4)
+      .gap(tight ? 3 : 6)
       .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .tooltip(`${group.label} (${group.members.length})`)
+      .hover((s) => s.text_color(t.foreground))
+      .tooltip(`${name} (${group.members.length})`)
       .on_click((_e, cx) => this.toggleFold(group.id, cx))
-      .child(
-        h_flex()
-          .items_center()
-          .gap(tight ? 0 : 4)
-          .child(Icon(folded ? "chevron-right" : "chevron-down", tight ? 8 : 10).text_color(t.dim))
-          .child(
-            h_flex()
-              .size(compactIconSize(tight))
-              .flex_none()
-              .rounded(4)
-              .bg(fill)
-              .items_center()
-              .justify_center()
-              .text_size(tight ? 9.5 : 12)
-              .font_bold()
-              .text_color("#ffffff")
-              .child(letter),
-          ),
-      )
-      .child(div().text_size(tight ? 9 : 10.5).text_color(t.dim).child(String(group.members.length)));
+      .child(div().w(tight ? 3 : 4).h(16).rounded(2).flex_none().bg(fill))
+      .child(div().text_size(tight ? 11 : 13.5).font_bold().text_color(t.foreground).child(letter))
+      .child(div().flex_1())
+      .child(Icon(folded ? "chevron-right" : "chevron-down", tight ? 8 : 10).text_color(fill));
   }
 
   railRow(a, view, t, inSpace, tight) {
