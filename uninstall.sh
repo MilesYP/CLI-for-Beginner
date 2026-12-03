@@ -1,5 +1,5 @@
 #!/bin/sh
-# 移除 HerdrSetup 裝進 Herdr 的 mods、layout 與狀態列追加行。資料檔（待辦清單、Plan 紀錄、用量快取）保留。
+# 移除 CLI for Beginners 裝進 Herdr 的 mods、layout 與狀態列追加行。資料檔（待辦清單、Plan 紀錄、用量快取）保留。
 # Agent Plans 若已按過 Connect，請先在 Plan 面板按一次移除 hook，或執行：
 #   python3 ~/.config/herdr-app/mods/agent-plans/hook/plan.py disconnect claude
 set -eu

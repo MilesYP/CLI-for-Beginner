@@ -504,7 +504,7 @@ def connect_hooks(repo_statusline_dir=None):
                     df.write(sf.read())
             # Never write ~/.codex/AGENTS.md: it is the person's own rules (often a link to a
             # shared rules file), and copying over it once wiped a person's global rules.
-            # codex-AGENTS.md is a snippet the person may paste in by hand.
+            # cli/codex-copy-highlight.md is a snippet the person may paste in by hand.
 
         codex_cfg = os.path.join(codex_dir, "config.toml")
         if os.path.isfile(codex_cfg):

@@ -1,6 +1,6 @@
 #!/bin/sh
-# 把 HerdrSetup 的 mods 與 layout 裝進 Herdr（~/.config/herdr-app），並接上 Claude 與 agy 用量快取。
-# 可重複執行：已安裝的同名 mod／layout 會先備份到 HerdrSetup/backups/<時間>/ 再更新。
+# 把 CLI for Beginners 的 mods 與 layout 裝進 Herdr（~/.config/herdr-app），並接上 Claude 與 agy 用量快取。
+# 可重複執行：已安裝的同名 mod／layout 會先備份到 backups/<時間>/ 再更新，只保留最近 2 份備份。
 # 不會動到 Herdr 內建的 layout 與 mod，也不會改 keys.json。
 #   sh install.sh            安裝或更新
 #   sh install.sh --no-statusline   不碰 ~/.claude/statusline-cat.sh 與 ~/.config/ai-statusline/statusline.sh
@@ -34,7 +34,7 @@ install_statusline_file() {
   dst="$2"
   target="$HOME/.config/ai-statusline/$dst"
   backup "$target"
-  cp "$HERE/statusline/$src" "$target.tmp"
+  cp "$HERE/cli/$src" "$target.tmp"
   chmod +x "$target.tmp"
   mv "$target.tmp" "$target"
 }
@@ -52,11 +52,11 @@ if [ "${1:-}" = "--permission-only" ]; then
 fi
 
 if [ "${1:-}" = "--codex-preview-only" ]; then
-  [ ! -e "$APP/programs.json" ] || cmp -s "$HERE/programs.json" "$APP/programs.json" || {
+  [ ! -e "$APP/programs.json" ] || cmp -s "$HERE/cli/programs.json" "$APP/programs.json" || {
     echo "已有其他 programs.json，請先合併 Codex 啟動設定。" >&2
     exit 1
   }
-  cp "$HERE/programs.json" "$APP/programs.json"
+  cp "$HERE/cli/programs.json" "$APP/programs.json"
   exit 0
 fi
 
@@ -64,7 +64,7 @@ echo "== 安裝 mods"
 for m in $MODS; do
   backup "$APP/mods/$m"
   rm -rf "$APP/mods/$m.tmp"
-  cp -R "$HERE/mods/$m" "$APP/mods/$m.tmp"
+  cp -R "$HERE/layout/mods/$m" "$APP/mods/$m.tmp"
   rm -rf "$APP/mods/$m"
   mv "$APP/mods/$m.tmp" "$APP/mods/$m"
   echo "  $m"
@@ -72,7 +72,7 @@ done
 
 echo "== 安裝 layout"
 backup "$APP/layouts/$LAYOUT.json"
-cp "$HERE/layouts/$LAYOUT.json" "$APP/layouts/$LAYOUT.json"
+cp "$HERE/layout/layouts/$LAYOUT.json" "$APP/layouts/$LAYOUT.json"
 echo "  $LAYOUT"
 
 if [ "${1:-}" != "--no-statusline" ]; then
@@ -82,13 +82,13 @@ if [ "${1:-}" != "--no-statusline" ]; then
   install_statusline_file palette.json palette.json
   backup "$HOME/.claude/settings.json"
   backup "$HOME/.codex/config.toml"
-  python3 "$HOME/.config/ai-statusline/permission-guard.py" connect "$HERE/statusline" >/dev/null 2>&1 || true
+  python3 "$HOME/.config/ai-statusline/permission-guard.py" connect "$HERE/cli" >/dev/null 2>&1 || true
   echo "  ~/.config/ai-statusline/ (statusline.sh, palette.json, codex_statusline.py, permission-guard.py)"
   echo "  已連接三套 CLI 權限開關 Hook（預設：🔒 每次都問）與 Codex 深色複製標色設定"
 
   echo "== Claude 用量快取"
   mkdir -p "$HOME/.claude"
-  cp "$HERE/statusline/claude-usage-cache.sh" "$CACHE_SCRIPT"
+  cp "$HERE/cli/claude-usage-cache.sh" "$CACHE_SCRIPT"
   echo "  $CACHE_SCRIPT"
   if [ ! -f "$STATUSLINE" ]; then
     echo "  找不到 $STATUSLINE，略過（共用狀態列 statusline.sh 已內建呼叫 herdr-usage-cache.sh）"
@@ -106,9 +106,9 @@ if [ "${1:-}" != "--no-statusline" ]; then
   if [ ! -d "$HOME/.gemini/antigravity-cli" ]; then
     echo "  找不到 ~/.gemini/antigravity-cli，略過（Gemini 用量不會顯示）"
   else
-    cp "$HERE/statusline/agy-usage-cache.sh" "$AGY_CACHE_SCRIPT.tmp"
-    cp "$HERE/statusline/agy-statusline.sh" "$HOME/.gemini/antigravity-cli/statusline.sh.tmp"
-    cp "$HERE/statusline/agy-title.sh" "$HOME/.gemini/antigravity-cli/title.sh.tmp"
+    cp "$HERE/cli/agy-usage-cache.sh" "$AGY_CACHE_SCRIPT.tmp"
+    cp "$HERE/cli/agy-statusline.sh" "$HOME/.gemini/antigravity-cli/statusline.sh.tmp"
+    cp "$HERE/cli/agy-title.sh" "$HOME/.gemini/antigravity-cli/title.sh.tmp"
     chmod +x "$HOME/.gemini/antigravity-cli/statusline.sh.tmp" "$HOME/.gemini/antigravity-cli/title.sh.tmp" "$AGY_CACHE_SCRIPT.tmp" 2>/dev/null || true
     mv "$AGY_CACHE_SCRIPT.tmp" "$AGY_CACHE_SCRIPT"
     mv "$HOME/.gemini/antigravity-cli/statusline.sh.tmp" "$HOME/.gemini/antigravity-cli/statusline.sh"
@@ -127,6 +127,9 @@ if [ "${1:-}" != "--no-statusline" ]; then
     fi
   fi
 fi
+
+# 只保留最近 2 份備份（歷史打包檔等其他檔案不動）
+ls -d "$HERE"/backups/[0-9]*-[0-9]* 2>/dev/null | sort -r | tail -n +3 | while read -r old; do rm -rf "$old"; done
 
 echo "== 檢查"
 fail=0
