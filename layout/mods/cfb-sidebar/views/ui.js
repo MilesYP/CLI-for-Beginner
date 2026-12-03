@@ -17,9 +17,10 @@ export const TEXT = {
 };
 const RADIUS = { small: 4, control: 6, row: 7 };
 export const SIZE = { group: 30, menu: 31, row: 28, icon: 26, iconSmall: 20 };
+export const compactIconSize = (tight) => tight ? 14 : 20;
 
 export const Icon = (name, size = 14) =>
-  svg(`mods/cfb-sidebar/icons/${name}.svg`).size(size).flex_none();
+  svg(name.startsWith("mods/") ? name : `mods/cfb-sidebar/icons/${name}.svg`).size(size).flex_none();
 
 export function Badge(text) {
   const t = theme();

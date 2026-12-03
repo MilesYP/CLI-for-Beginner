@@ -54,6 +54,7 @@
 - **左側 Agent 釘選改為空間內置頂（`layout/mods/cfb-sidebar/views/agents.js`，2026-12-03）**：
   - 依空間分組時，釘選的對話留在原本的空間、排在該空間第一個，名稱旁顯示小圖釘；不再另開「Pinned」區塊。只有「Priority」排序（沒有空間分組）才集中到 Pinned。
 - **窄版 Agents 空間縮排**：空間標題左側顯示展開／收合箭頭，右側顯示 Agent 數量。展開時，該空間底下的每個 Agent 圖示以淡色 `└` 縮排，狀態點仍在右側。
+- **Spaces 資料夾與 Agent 角標**：點 Spaces 標題列的資料夾＋新增資料夾，右鍵可改名、新增一層子資料夾或刪除空資料夾。可拖動本機空間到資料夾，也可拖到清單底部移出。Git worktree 隨它的主空間一起分組。每個 Space 的圖示角標顯示 Agent 數量，沒有 Agent 時省略。macOS 窄版的 Space 和 Agent 圖示同為 20 px。
 - **分頁名稱跟著 AI 對話主題（`layout/mods/cfb-tabs/actions/names.js`，2026-12-03）**：
   - 分頁名稱若剛好是 AI 程式名（Claude Code、Codex、Antigravity 等，新增選單開分頁時的預設名），一律當成自動命名，會繼續跟著對話主題更新；AI 還沒啟動完成前不判定「手動命名」。你自己改過的名字仍保留不動。
 - **右上工具列（`layout/layouts/estro9k.json` ＋ `layout/mods/cfb-tabs/views/menu.js`，2026-12-03）**：

@@ -3,6 +3,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import {
+  agents,
   spaces,
   machines,
   panes,
@@ -23,7 +24,8 @@ import { loadSettings, duration } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
 import { findNode } from "./find-node.js";
 import { toggleSidebar } from "./brand.js";
-import { TEXT, Icon, IconButton, Badge, Rail, Menu, MenuLabel, MenuOption } from "./ui.js";
+import { TEXT, Icon, IconButton, Badge, Rail, Menu, MenuLabel, MenuOption, compactIconSize } from "./ui.js";
+import { assignFolder, FOLDER_STATE, readFolders, spaceFolderRows } from "./space-folders.js";
 
 // How the spaces list is ordered, picked from the menu beside New space and kept in shared
 // state like the agents' sort. Manual is Herdr's own order, the one dragging changes.
@@ -36,6 +38,7 @@ const spaceSortOf = () => SPACE_SORTS.find((s) => s.id === shared("spaces.sort")
 
 const USUAL_BRANCHES = new Set(["main", "master"]);
 const rowHeight = ({ tree }) => (tree ? 28 : 30);
+const AGENT_PRIORITY = { idle: 0, done: 1, working: 2, blocked: 3 };
 
 // Watches and terminal events handle most changes. Poll visible repositories
 // occasionally to catch edits and commits made outside Herdr.
@@ -90,7 +93,9 @@ export class Spaces {
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
+    this.pressedFamily = null;
     this.over = null;
+    this.folderOver = null;
     // Brings the shown space and its rows into view when the shown space changes, as from a key.
     this.listScroll = ScrollHandle.new();
     this.lastShown = undefined;
@@ -405,7 +410,9 @@ export class Spaces {
       out.push({ ...r, tree: null, kids: kids.length });
       if (!first) continue;
       placed.add(r.g.repo);
-      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }));
+      kids.forEach((k, n) => out.push({
+        ...k, parentSpace: r.w.id, tree: n === kids.length - 1 ? "└─" : "├─",
+      }));
     }
     // Herdr's own order nests the worktrees too, so the model and the list
     // agree and the number keys pick the space the row shows.
@@ -518,19 +525,49 @@ export class Spaces {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
+    const state = readFolders(shared(FOLDER_STATE));
+    const tight = this.sidebarWidth() < 74;
+    const badges = new Map();
+    for (const { space, status } of agents()) {
+      const badge = badges.get(space) ?? { count: 0, status: "idle" };
+      badge.count++;
+      if ((AGENT_PRIORITY[status] ?? 0) > AGENT_PRIORITY[badge.status]) badge.status = status;
+      badges.set(space, badge);
+    }
     // The shown space's group, so the list can scroll to it.
     this.shownGroup = null;
     // `under`, set by the lists view, adds rows beneath a space: its tabs and agents. A space
     // and its rows are one child of the list, so scrolling to it brings in all of them.
-    const draw = (r) => {
+    const draw = (r, depth = 0) => {
+      const badge = badges.get(r.w.id);
       const group = collapsed
-        ? this.compact(r, t)
+        ? this.compact(r, t, badge, depth, tight)
         : v_flex()
             .flex_none()
-            .child(this.row(r, t))
+            .pl(depth * 16)
+            .child(this.row(r, t, badge))
             .children(this.under?.(r) ?? []);
       if (r.w.active) this.shownGroup = group;
       return [group];
+    };
+    const byFolder = spaceFolderRows(rows.filter((row) => !row.w.machine), state);
+    const local = () => {
+      const result = byFolder.get(null).flatMap((row) => draw(row));
+      for (const root of state.folders.filter(({ parent }) => parent === null)) {
+        const children = state.folders.filter(({ parent }) => parent === root.id);
+        const own = byFolder.get(root.id);
+        const count = own.length + children.reduce((total, folder) => total + byFolder.get(folder.id).length, 0);
+        result.push(this.folderRow(root, count, 0, t, collapsed, tight));
+        if (root.folded) continue;
+        result.push(...own.flatMap((row) => draw(row, 1)));
+        for (const child of children) {
+          const members = byFolder.get(child.id);
+          result.push(this.folderRow(child, members.length, 1, t, collapsed, tight));
+          if (!child.folded) result.push(...members.flatMap((row) => draw(row, 2)));
+        }
+      }
+      if (this.pressedFolderSource()) result.push(this.folderDropZone(t, collapsed));
+      return result;
     };
     const remote = [
       ...new Set([
@@ -540,9 +577,9 @@ export class Spaces {
       ]),
     ].sort();
     if (!remote.length) {
-      return this.machineLoading(null) && !rows.length
+      return this.machineLoading(null) && !rows.length && !state.folders.length
         ? [this.loadingRow(null, t, collapsed)]
-        : rows.flatMap(draw);
+        : local();
     }
     return [null, ...remote].flatMap((m) => {
       const head = this.machineHeader(m, t, collapsed);
@@ -550,12 +587,89 @@ export class Spaces {
       const items = login ? [head, login] : [head];
       if (this.folded.has(m)) return items;
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
-      if (mine.length) return [...items, ...mine.flatMap(draw)];
+      if (m === null && (mine.length || state.folders.length)) return [...items, ...local()];
+      if (mine.length) return [...items, ...mine.flatMap((row) => draw(row))];
       const placeholder = this.machineLoading(m)
         ? this.loadingRow(m, t, collapsed)
         : this.newSpaceRow(m, t, collapsed);
       return [...items, placeholder];
     });
+  }
+
+  editFolder(folder) {
+    openOverlay({
+      mod: "cfb-sidebar", kind: "dialog", width: 355, height: 195,
+      props: { view: "folder-editor", folder },
+    });
+  }
+
+  pressedFolderSource() {
+    return this.pressedFamily && spaces().some((space) => space.id === this.pressedFamily && !space.machine)
+      ? this.pressedFamily : null;
+  }
+
+  finishFolderDrop(folder, cx) {
+    const source = this.pressedFolderSource();
+    if (!source) return;
+    const state = readFolders(shared(FOLDER_STATE));
+    setShared(FOLDER_STATE, assignFolder(state, source, folder));
+    this.clearSpaceDrag();
+    cx.stop_propagation();
+    cx.notify();
+  }
+
+  clearSpaceDrag() {
+    this.pressed = null;
+    this.pressedFamily = null;
+    this.over = null;
+    this.folderOver = null;
+  }
+
+  folderTarget(row, id) {
+    return row
+      .on_mouse_move((event, cx) => {
+        if (event.pressed_button !== "left" || !this.pressedFolderSource() || this.folderOver === id) return;
+        this.folderOver = id;
+        this.over = null;
+        cx.notify();
+      })
+      .on_mouse_up("left", (_event, cx) => this.finishFolderDrop(id, cx));
+  }
+
+  folderRow(folder, count, depth, t, collapsed, tight) {
+    const row = h_flex()
+      .id(`space-folder-${folder.id}`)
+      .h(collapsed ? 30 : 28).flex_none().items_center().rounded(7)
+      .pl(collapsed ? 3 + depth * (tight ? 3 : 6) : 8 + depth * 16)
+      .pr(collapsed ? 2 : 8).gap(collapsed ? 3 : 6)
+      .cursor_pointer().text_color(t.muted).hover((style) => style.bg(t.hover))
+      .when(this.folderOver === folder.id, (el) => el.bg(t.selected))
+      .tooltip(`${folder.name} (${count}) · Right-click to edit`)
+      .on_mouse_down("right", (_event, cx) => { cx.stop_propagation(); this.editFolder(folder.id); })
+      .on_click((_event, cx) => {
+        if (this.pressed) return;
+        const state = readFolders(shared(FOLDER_STATE));
+        setShared(FOLDER_STATE, {
+          ...state,
+          folders: state.folders.map((entry) => entry.id === folder.id ? { ...entry, folded: !entry.folded } : entry),
+        });
+        cx.notify();
+      })
+      .child(Icon(folder.folded ? "chevron-right" : "chevron-down", collapsed ? 8 : 11))
+      .child(svg("mods/workspace-chrome/folder.svg").size(collapsed ? compactIconSize(tight) : 15).flex_none())
+      .when(!collapsed, (el) => el.child(div().flex_1().min_w(0).truncate().font_medium().child(folder.name)))
+      .when(!collapsed || !tight, (el) => el.child(div().flex_none().text_size(TEXT.badge).child(String(count))));
+    return this.folderTarget(row, folder.id);
+  }
+
+  folderDropZone(t, collapsed) {
+    const row = h_flex()
+      .id("space-folder-drop-loose")
+      .h(24).flex_none().items_center().justify_center()
+      .rounded(6).border_1().border_color(t.border).text_color(t.dim).text_size(TEXT.badge)
+      .when(this.folderOver === null && this.over === null, (el) => el.hover((style) => style.bg(t.hover)))
+      .tooltip("Move out of folder").child(collapsed ? "↖" : "Move out of folder");
+    return this.folderTarget(row, null);
   }
 
   machineLoading(m) {
@@ -942,7 +1056,7 @@ export class Spaces {
   }
   // ── Expanded/compact rows and sidebar rendering ──────────────────────────
 
-  row({ w, i, g, tree }, t) {
+  row({ w, g, tree, parentSpace }, t, badge) {
     const status = this.checkoutStatus(w);
     const hasPRLine = Boolean(status?.error);
     // One row is lit: under the lists view, the focused agent beneath takes it.
@@ -961,11 +1075,11 @@ export class Spaces {
         el.opacity(0.5),
       )
       .on_mouse_down("right", () => this.menu(w))
-      .child(this.rowTitle(w, g, tree, t))
+      .child(this.rowTitle(w, g, tree, t, badge))
       .when(hasPRLine, (el) => el.child(this.prLine(w, t, Boolean(tree))));
     if (this.pressed !== null && this.over === w.id && this.pressed !== w.id)
       row.child(this.dropLine(w, t));
-    const dragged = this.withDragging(row, w);
+    const dragged = this.withDragging(row, w, parentSpace);
     // Nested under the lists view, a worktree hangs from its main space's line.
     if (!(tree && this.under)) return dragged;
     return h_flex().child(Rail(tree.startsWith("└") ? "└" : "├", 14)).child(dragged.flex_1().min_w(0));
@@ -987,43 +1101,51 @@ export class Spaces {
 
   // Press to select or start a drag; spaces only move within their machine.
   // The space's id is kept, not its place: the list may change under the press.
-  withDragging(row, w) {
+  withDragging(row, w, parentSpace) {
     return row
-      .on_mouse_down("left", () => {
+      .on_mouse_down("left", (_event, cx) => {
         this.pressed = w.id;
+        this.pressedFamily = parentSpace ?? w.id;
         this.over = w.id;
+        cx.notify();
       })
-      .on_mouse_move((_e, cx) => {
+      .on_mouse_move((event, cx) => {
+        if (event.pressed_button !== "left" || !this.pressed) return;
         const source = spaces().find((s) => s.id === this.pressed);
-        // Only Herdr's own order can be dragged; a sorted list would put it back.
-        const manual = spaceSortOf().id === "manual";
-        const over = manual && source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
-        if (this.pressed !== null && this.over !== over) {
+        const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
+        if (this.over !== over || this.folderOver !== null) {
           this.over = over;
+          this.folderOver = null;
           cx.notify();
         }
       })
       .on_mouse_up("left", (_e, cx) => {
         const from = this.pressed;
         const over = this.over;
-        this.pressed = null;
-        this.over = null;
+        const fromFamily = this.pressedFolderSource();
+        const toFamily = parentSpace ?? w.id;
+        this.clearSpaceDrag();
         if (from !== null && over === w.id && from !== w.id) {
-          // Herdr's own place of the target, not the row's: a worktree hangs
-          // under its main space in the list, but keeps its own place in Herdr.
-          const index = spaces().findIndex((s) => s.id === w.id);
-          if (index !== -1) run("space.move", { id: from, index: index + 1 });
+          const state = readFolders(shared(FOLDER_STATE));
+          const targetFolder = state.members[toFamily] ?? null;
+          if (!w.machine && fromFamily && fromFamily !== toFamily && (state.members[fromFamily] ?? null) !== targetFolder)
+            setShared(FOLDER_STATE, assignFolder(state, fromFamily, targetFolder));
+          // Only Herdr's own order can be dragged; a sorted list would put it back.
+          if (spaceSortOf().id === "manual") {
+            const index = spaces().findIndex((s) => s.id === w.id);
+            if (index !== -1) run("space.move", { id: from, index: index + 1 });
+          }
         } else if (from === w.id) run("space.select", { id: w.id });
         cx.notify();
       });
   }
 
-  rowTitle(w, g, tree, t) {
+  rowTitle(w, g, tree, t, badge) {
     return h_flex()
       .gap(9)
       .items_center()
-      .when(Boolean(tree), (el) => el.when(!this.under, (e) => e.pl(22)).child(Icon("branch", 13).text_color(t.dim)))
-      .when(!tree, (el) => el.child(this.avatar(w, t)))
+      .when(Boolean(tree) && !this.under, (el) => el.pl(22))
+      .child(this.spaceMark(w, t, badge, 18, tree))
       .child(
         div().flex_initial().min_w(48).truncate().tooltip(w.name).text_color(t.foreground).child(w.name),
       )
@@ -1031,31 +1153,43 @@ export class Spaces {
       .child(this.gitTail(g, w.active, t, w));
   }
 
-  avatar(w, t) {
+  spaceMark(w, t, badge, size, branch = false) {
     const color = (shared("space.colors") ?? {})[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (AVATAR_COLORS[color] ?? t[color]);
-    return h_flex()
-      .size(18)
+    const avatar = h_flex()
+      .size(size)
       .flex_none()
       .rounded(5)
       .bg(fill)
       .items_center()
       .justify_center()
-      .text_size(TEXT.avatar)
+      .text_size(size >= 20 ? 12 : TEXT.avatar)
       .font_bold()
       .text_color("#ffffff")
       .child([...w.name][0]?.toUpperCase() ?? "?");
+    const mark = h_flex().relative().size(size).flex_none().items_center().justify_center()
+      .child(branch ? Icon("branch", 13).text_color(t.dim) : avatar);
+    if (!badge) return mark;
+    const number = badge.count > 99 ? "99+" : String(badge.count);
+    return mark
+      .mr(number.length > 1 ? 7 : 4)
+      .child(h_flex().absolute().top(-4).right(number.length > 1 ? -9 : -5)
+        .min_w(12).h(12).px(2).rounded(6).border_1().border_color(t.chrome)
+        .justify_center().items_center().text_size(8).font_bold()
+        .bg(badge.status === "idle" ? t.raised : tone(t, badge.status))
+        .text_color(badge.status === "idle" ? t.foreground : t.background)
+        .tooltip(`${badge.count} agents`).child(number));
   }
 
-  compact({ w }, t) {
+  compact({ w, parentSpace }, t, badge, depth, tight) {
     const hovered = this.hoveredSpace === w.id;
     const estWidth = [...(w.name ?? "")].reduce((n, ch) => n + (ch.charCodeAt(0) > 127 ? 11 : 6.4), 0);
     const shift = Math.max(0, Math.ceil(estWidth - 34));
     const shouldScroll = hovered && shift > 4;
-    return h_flex()
+    const row = h_flex()
       .id(`space-${w.id}`)
       .h(30)
-      .px(5)
+      .pl((tight ? 2 : 5) + depth * (tight ? 3 : 6)).pr(4)
       .flex_none()
       .rounded(7)
       .items_center()
@@ -1063,16 +1197,15 @@ export class Spaces {
       .cursor_pointer()
       .when(w.active, (el) => el.bg(t.selected))
       .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
-      .tooltip(w.name)
+      .tooltip(badge ? `${w.name} · ${badge.count} agents` : w.name)
       .on_hover((on, cx) => {
         if (on) this.hoveredSpace = w.id;
         else if (this.hoveredSpace === w.id) this.hoveredSpace = null;
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
-      .on_click(() => run("space.select", { id: w.id }))
-      .child(this.avatar(w, t))
-      .child(
+      .child(this.spaceMark(w, t, badge, compactIconSize(tight)))
+      .when(!tight, (el) => el.child(
         shouldScroll
           ? div()
               .relative()
@@ -1098,7 +1231,8 @@ export class Spaces {
               .text_size(11)
               .text_color(w.active ? t.foreground : t.muted)
               .child(w.name),
-      );
+      ));
+    return this.withDragging(row, w, parentSpace);
   }
 
   // Share avatar colors with Herdr's own space menus. Do this during data
@@ -1120,7 +1254,11 @@ export class Spaces {
   }
 
   collapsed() {
-    return (this.width ?? findNode(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
+    return this.sidebarWidth() < 160;
+  }
+
+  sidebarWidth() {
+    return this.width ?? findNode(layout(), "sidebar")?.size?.px ?? Infinity;
   }
 
   render() {
@@ -1138,9 +1276,9 @@ export class Spaces {
   }
 
   resized(size, cx) {
-    const wasCollapsed = (this.width ?? Infinity) < 160;
+    const previous = this.sidebarWidth();
     this.width = size.width;
-    if (wasCollapsed !== this.width < 160) cx.notify();
+    if ((previous < 160) !== (this.width < 160) || (previous < 74) !== (this.width < 74)) cx.notify();
   }
 
   newSpaceButton() {
@@ -1159,7 +1297,12 @@ export class Spaces {
     return h_flex()
       .gap(2)
       .items_center()
-      .when(!collapsed, (el) => el.child(this.sortMenu()))
+      .when(!collapsed, (el) => el
+        .child(this.sortMenu())
+        .child(IconButton({
+          id: "space-folder-new", icon: "mods/workspace-chrome/folder-plus.svg",
+          label: "New space folder", muted: true, onClick: () => this.editFolder(),
+        })))
       .child(this.newSpaceButton());
   }
 
@@ -1251,8 +1394,13 @@ export class Spaces {
       .on_mouse_down("left", () => {
         this.clickedAt = Date.now();
       })
+      .on_window_mouse_move((event, cx) => {
+        if (!this.pressed || event.pressed_button === "left") return;
+        this.clearSpaceDrag();
+        cx.notify();
+      })
       .on_mouse_up("left", (_e, cx) => {
-        this.pressed = null;
+        this.clearSpaceDrag();
         cx.notify();
       })
       .track_scroll(this.listScroll)

@@ -20,7 +20,7 @@ import {
 import { findNode } from "./find-node.js";
 import { loadSettings } from "../settings.js";
 import { DEFAULT_SETTINGS } from "../defaults.js";
-import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption } from "./ui.js";
+import { TEXT, Icon, IconButton, GroupHeader, Menu, MenuLabel, MenuOption, compactIconSize } from "./ui.js";
 
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (findNode(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
@@ -757,7 +757,7 @@ export class Agents {
   railGroupRows(group, index, view, t) {
     const inSpace = group.id.startsWith("sp-");
     // The 44px rail needs smaller icons to fit the branch and the full status mark.
-    const tight = inSpace && (findNode(layout(), "sidebar")?.size?.px ?? 76) < 72;
+    const tight = (findNode(layout(), "sidebar")?.size?.px ?? 76) < 74;
     const members = this.folded.has(group.id)
       ? []
       : group.members.map((a) => this.railRow(a, view, t, inSpace, tight));
@@ -773,7 +773,7 @@ export class Agents {
     const letter = [...(group.label || "?")][0]?.toUpperCase() ?? "?";
     return h_flex()
       .id(`rail-grp-${group.id}`)
-      .h(24)
+      .h(28)
       .px(tight ? 1 : 4)
       .mt(index > 0 ? 4 : 0)
       .flex_none()
@@ -792,13 +792,13 @@ export class Agents {
           .child(Icon(folded ? "chevron-right" : "chevron-down", tight ? 8 : 10).text_color(t.dim))
           .child(
             h_flex()
-              .size(tight ? 12 : 15)
+              .size(compactIconSize(tight))
               .flex_none()
               .rounded(4)
               .bg(fill)
               .items_center()
               .justify_center()
-              .text_size(9.5)
+              .text_size(tight ? 9.5 : 12)
               .font_bold()
               .text_color("#ffffff")
               .child(letter),
@@ -808,14 +808,14 @@ export class Agents {
   }
 
   railRow(a, view, t, inSpace, tight) {
-    const iconSize = tight ? 10 : 16;
+    const iconSize = compactIconSize(tight);
     const pic = icon(a.program, iconSize, t.foreground);
     const name = this.rowName(a, view.label(a));
     const tip = a.space_name ? `${name} · ${a.space_name}` : name;
     return h_flex()
       .id(`ag-${a.address}`)
-      .h(28)
-      .px(tight ? 0 : 6)
+      .h(30)
+      .px(tight ? 0 : 5)
       .flex_none()
       .rounded(7)
       .items_center()
@@ -839,7 +839,7 @@ export class Agents {
           .gap(tight ? 1 : 5)
           .when(inSpace, (el) => el.child(
             div()
-              .w(tight ? 10 : 12)
+              .w(tight ? 6 : 12)
               .flex_none()
               .text_size(tight ? 8 : 11)
               .text_color(t.dim)
@@ -854,7 +854,7 @@ export class Agents {
                 .bg(t.raised)
                 .items_center()
                 .justify_center()
-                .text_size(tight ? 8 : 9.5)
+                .text_size(tight ? 9.5 : 12)
                 .font_bold()
                 .text_color(t.muted)
                 .child([...(a.program?.name || name || "?")][0]?.toUpperCase() ?? "?"),

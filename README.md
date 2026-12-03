@@ -31,7 +31,7 @@
 
 | 區塊 | mod | 來源 |
 |---|---|---|
-| 空間（上）、Agent（下，窄版依空間分組時以 `└` 縮排） | `cfb-sidebar`（`agents` view） | munza/herdr-mods（estro） |
+| 空間（上，兩層資料夾與 Agent 數字角標）、Agent（下，窄版依空間分組時以 `└` 縮排） | `cfb-sidebar`（Spaces 與 Agents） | munza/herdr-mods（estro） |
 | 分頁列與面板按鈕、右上面板開關 | `cfb-tabs`、`cfb-sidebar`（`panel-toggle` view） | munza/herdr-mods（estro） |
 | 左下用量 | `cfb-usage` | herunan/herdr-over9k |
 | 右側 Files | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |

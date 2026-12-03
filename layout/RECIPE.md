@@ -62,7 +62,7 @@ Left to right, top to bottom. Colors are theme names, so the layout follows the 
 
 - `herdr-app check` passes for every `cfb-*` mod, `layout.switch {"name":"cli-for-beginners"}` succeeds, and `herdr-app status` shows no errors.
 - The sidebar shows spaces, then agents grouped by space with status marks, then the three usage sections.
-- In the narrow sidebar, expanded space groups indent each agent icon with a muted `└` and keep its status at the right. See the [narrow Agents illustration](../docs/narrow-agents.png).
+- Spaces can be dragged into two levels of foldable local folders. The avatar badge shows each space's agent count. The macOS rail uses 20px Space and Agent icons; expanded Agent groups retain the muted `└` and right-aligned statuses. See the [narrow Agents illustration](../docs/narrow-agents.png).
 - Pinning an agent keeps it in its space, first, with a pin beside its name.
 - A tab opened from the new-tab menu as "Claude Code" renames itself to the agent's topic; a tab renamed by hand keeps its name.
 - The toolbar reads Changes, Files, Plan, `⋮`; `⋮` lists all four actions with checkboxes, and ticking To-do shows it first in the toolbar.
