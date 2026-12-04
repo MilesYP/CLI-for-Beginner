@@ -341,6 +341,67 @@ def is_destructive(tool_name, args, cwd):
     return False, ""
 
 
+# Where each terminal's agent last wrote: Herdr's Files panel (cfb-files) follows it.
+ACTIVITY_PATH = os.path.expanduser("~/.cache/over9k/usage/activity.json")
+WRITE_TOOLS = WRITE_OVERWRITE_TOOLS | {
+    "Edit", "MultiEdit", "NotebookEdit",  # Claude Code
+    "replace_file_content", "multi_replace_file_content", "edit_file", "write_to_file",  # agy
+    "apply_patch",  # Codex
+}
+PATCH_FILE_RE = re.compile(r"^\*\*\* (?:Add|Update|Delete) File: (.+?)\s*$", re.M)
+
+
+def written_file(tool_name, args, cwd):
+    """The file this tool call writes, as an absolute path, or None (reads and commands don't count)."""
+    path = ""
+    if tool_name in WRITE_TOOLS:
+        for key in ("file_path", "notebook_path", "TargetFile", "AbsolutePath", "Path", "path"):
+            val = args.get(key)
+            if isinstance(val, str) and val.strip():
+                path = val.strip()
+                break
+    if not path:
+        # Codex patches name their files inside the patch text, also when run through the shell.
+        text = args.get("input") or args.get("patch") or extract_command_string(args)
+        if isinstance(text, str) and "*** Begin Patch" in text:
+            m = PATCH_FILE_RE.search(text)
+            if m:
+                path = m.group(1)
+    if not path:
+        return None
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        path = os.path.join(cwd or os.getcwd(), path)
+    return os.path.normpath(path)
+
+
+def record_activity(tool_name, args, cwd):
+    term = os.environ.get("HC_TERMINAL_ID") or ""
+    file = written_file(tool_name, args, cwd)
+    if not term or not file:
+        return
+    # Scratch and temp files aren't where the work is.
+    real = os.path.realpath(file)
+    if real.startswith(("/private/tmp/", "/private/var/folders/", "/tmp/", "/var/folders/")):
+        return
+    try:
+        with open(ACTIVITY_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            data = {}
+    except Exception:
+        data = {}
+    now = time.time()
+    # Terminals quiet for a week are dropped, so the file stays small.
+    data = {k: v for k, v in data.items() if isinstance(v, dict) and now - v.get("at", 0) < 7 * 86400}
+    data[term] = {"dir": os.path.dirname(file), "file": file, "cwd": cwd, "at": now}
+    os.makedirs(os.path.dirname(ACTIVITY_PATH), exist_ok=True)
+    tmp = f"{ACTIVITY_PATH}.tmp.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.replace(tmp, ACTIVITY_PATH)
+
+
 def handle_hook(client):
     raw = sys.stdin.read()
     try:
@@ -349,6 +410,10 @@ def handle_hook(client):
         payload = {}
 
     tool_name, args, cwd = extract_tool_info(payload)
+    try:
+        record_activity(tool_name, args, cwd)
+    except Exception:
+        pass
     mode = get_mode(os.environ.get("HC_TERMINAL_ID"), cwd)
     destructive, reason = is_destructive(tool_name, args, cwd)
 

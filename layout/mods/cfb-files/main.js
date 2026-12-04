@@ -86,7 +86,12 @@ export default class Files extends View {
     this.last = null; this.unfolds = 0; this.pendingPreviews = new Map();
     this.tools = new Set();
     this.baseCwd = null;
-    this.overrideDir = null;
+    this.overrideDir = null; // the folder of the file a preview shows
+    // Following the agent: ACTIVITY says where each terminal's agent last wrote. Picking a
+    // folder by hand holds the tree (`hold`, at `manualDir` or, if null, the project root)
+    // until Escape or until the keyboard leaves the panel.
+    this.activity = {}; this.activityText = null; this.followed = null;
+    this.hold = false; this.manualDir = null;
     this.activeFile = null;
     this.lastFocusSeq = shared(FOCUS_DIR)?.seq ?? 0;
     this.mode = "split-right";
@@ -101,6 +106,8 @@ export default class Files extends View {
     });
     this.refresh(cx);
     cx.timer.every(10000, cx => this.refresh(cx));
+    this.readActivity(cx);
+    cx.timer.every(1000, cx => { this.readActivity(cx); this.checkHold(cx); });
   }
 
   syncFocusDir() {
@@ -115,6 +122,42 @@ export default class Files extends View {
     }
   }
 
+  readActivity(cx) {
+    cx.spawn(async cx => {
+      const text = await readTextFile(`${home().replace(/\/+$/, "")}/.cache/over9k/usage/activity.json`).catch(() => null);
+      if (!text || text === this.activityText) return;
+      this.activityText = text;
+      try { this.activity = JSON.parse(text) ?? {}; } catch { return; }
+      cx.notify();
+    });
+  }
+
+  // Escape, or the keyboard moving out of the panel, lets the tree follow the agent again.
+  checkHold(cx) {
+    if (this.hold && !this.menu && !this.menuFocus.is_focused()) this.release(cx);
+  }
+
+  holdAt(dir) { this.hold = true; this.manualDir = dir; this.menuFocus.focus(); }
+
+  release(cx) {
+    this.hold = false; this.manualDir = null;
+    this.refresh(cx);
+    cx.notify();
+  }
+
+  // The terminal whose agent the tree follows: the focused one, or the terminal of the
+  // focused tab when a preview pane has the focus.
+  agentTerminal(f) {
+    if (f?.terminal) return f.terminal;
+    const tab = f?.tab || spaces()?.find((s) => s.active)?.tabs?.find((t) => t.active)?.id;
+    return (panes() ?? []).find((p) => p.tab === tab && p.terminal)?.terminal ?? null;
+  }
+
+  previewOpen(f) {
+    const tab = f?.tab || spaces()?.find((s) => s.active)?.tabs?.find((t) => t.active)?.id;
+    return (panes() ?? []).some((p) => p.mod === "cfb-preview" && (!tab || p.tab === tab));
+  }
+
   location(returnToBase = false) {
     this.syncFocusDir();
     const space = spaces().find(s => s.active), f = focused(), last = this.last;
@@ -126,8 +169,18 @@ export default class Files extends View {
       this.overrideDir = null;
       return (this.last = { cwd: baseCwd, on, space: space?.id });
     }
-    if (this.overrideDir && (!space?.id || !this.overrideDir.space || this.overrideDir.space === space.id) && this.overrideDir.cwd) {
+    // 1. A folder picked by hand (or the root, after Home).
+    if (this.hold) return (this.last = { cwd: this.manualDir || baseCwd, on, space: space?.id });
+    // 2. While a preview is open, the previewed file's folder.
+    if (this.overrideDir && this.previewOpen(f) && (!space?.id || !this.overrideDir.space || this.overrideDir.space === space.id) && this.overrideDir.cwd) {
       return (this.last = { cwd: this.overrideDir.cwd, on: this.overrideDir.on ?? on, space: space?.id });
+    }
+    // 3. Where the agent last wrote, with that file highlighted.
+    const term = on ? null : this.agentTerminal(f), act = term ? this.activity[term] : null;
+    if (act?.dir) {
+      const seen = `${term}@${act.at}`;
+      if (this.followed !== seen) { this.followed = seen; this.activeFile = act.file; }
+      return (this.last = { cwd: act.dir, on, space: space?.id });
     }
     // A mod's pane (a Cria file preview) has no folder: keep showing the tree it was opened from.
     if (pane?.mod && last?.space === space?.id) return last;
@@ -135,6 +188,7 @@ export default class Files extends View {
   }
 
   resetToBaseDir(cx) {
+    this.holdAt(null);
     this.refresh(cx, true);
     cx.notify();
   }
@@ -152,7 +206,7 @@ export default class Files extends View {
       return this.resetToBaseDir(cx);
     } else {
       const space = spaces().find((s) => s.active);
-      this.overrideDir = { cwd: dir, on: this.on, space: space?.id ?? null };
+      this.holdAt(dir);
     }
     this.refresh(cx);
     cx.notify();
@@ -447,6 +501,7 @@ export default class Files extends View {
       const k = (e.key || e.keystroke || "").toLowerCase();
       if (k === "escape" || k === "esc") {
         cx.stop_propagation();
+        if (this.hold) return this.release(cx);
         this.closePreviewAndPanel();
         return;
       }
@@ -712,7 +767,7 @@ export default class Files extends View {
         .when(isActive, el => el.bg(t.selected).text_color(t.accent).font_semibold())
         .on_click((_e, cx) => {
           this.menuFocus.focus();
-          if (entry.dir) this.toggle(path, cx); else this.open(path, cx);
+          if (entry.dir) { this.hold = true; this.manualDir = this.root; this.toggle(path, cx); } else this.open(path, cx);
         })
         .on_mouse_down("right", () => { this.pressed = { path, dir: entry.dir }; })
         .child(entry.dir ? svg(`mods/cfb-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
@@ -725,6 +780,7 @@ export default class Files extends View {
   }
 
   render(cx) {
+    this.checkHold(cx);
     if (this.key() !== this.context?.key) this.refresh(cx);
     if (this.pendingPreviews.size) this.recordNewPreviews();
     const t = theme(), menu = this.menu;
@@ -753,6 +809,12 @@ export default class Files extends View {
             .child(svg("mods/cfb-files/home.svg").size(15))))
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.dim)
           .child(this.file ?? ""))
+        .when(this.hold && !this.file, el => el.child(
+          div().id("files-hold").flex_none().px(7).py(3).rounded(5).cursor_pointer().text_size(11).font_semibold()
+            .bg(t.raised).text_color(t.blocked).hover(s => s.opacity(0.88))
+            .tooltip("已停在你選的資料夾。按 Esc 或點回終端機，恢復跟著 agent 跳")
+            .on_click((_e, cx) => this.release(cx))
+            .child("已停住")))
         .when(!this.file, el => el.child(
           div().id("files-filter-toggle").flex_none().flex_shrink_0().px(8).py(3).rounded(5).cursor_pointer().text_size(11).font_semibold()
             .bg(this.filter.open ? t.accent : t.raised)

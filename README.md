@@ -34,7 +34,7 @@
 | 空間（上，兩層資料夾與 Agent 數字角標）、Agent（下，空間標題帶該空間顏色、對話以 `├`／`└` 縮排；點 Space 時自動捲到該空間；窄版名稱用縮寫） | `cfb-sidebar`（Spaces 與 Agents） | munza/herdr-mods（estro） |
 | 分頁列與面板按鈕、右上面板開關 | `cfb-tabs`、`cfb-sidebar`（`panel-toggle` view） | munza/herdr-mods（estro） |
 | 左下用量（額度用完仍保留並倒數解鎖） | `cfb-usage` | herunan/herdr-over9k |
-| 右側 Files（標題顯示目前空間） | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
+| 右側 Files（標題顯示目前空間；自動跳到 agent 最後寫檔的資料夾，手動選資料夾時停住，按 Esc 恢復） | `cfb-files` ＋ 預覽分頁 `cfb-preview` | gsydler/herdr-cria（整合 HTML／Mermaid／音訊／影片） |
 | 右側 Changes | Herdr 內建 `changes` | Herdr |
 | 右側 Plan（跟著 agent 終端機的任務；頂列顯示空間、下方是對話列） | `cfb-plans` | dendenlarin/herdr-agent-plans |
 | 右側 To-do（跟著專案的待辦） | `cfb-todos` | herunan/herdr-over9k |
