@@ -64,6 +64,12 @@ function diffRows(lines) {
   });
 }
 const STATUS_LABEL = { A: "新", M: "改", D: "刪", U: "衝", R: "改" };
+// 加上／刪掉／修改的顏色：固定用亮一點的色，差異列底色與檔案狀態徽章都照這組，深色背景上也看得出來。
+const ADD = "#3fbf6f", DEL = "#ef5b5b", MOD = "#e8a33d";
+const statusColor = (s) => s === "A" ? ADD : s === "D" || s === "U" ? DEL : MOD;
+// 檔案狀態徽章：實心淡底＋粗體字，「新／改／刪」一眼分得出來。
+const statusBadge = (s) => div().flex_none().w(20).h(17).rounded(4).flex().items_center().justify_center()
+  .text_size(11).font_bold().bg(statusColor(s) + "33").text_color(statusColor(s)).child(STATUS_LABEL[s] ?? s);
 
 // 分支圖的線道：依時間順序替每筆 commit 找一條直線（線道），父 commit 沿用同一條，合併進來的另開一條。
 // 每列記下要畫的線段（座標以該列左上為原點），畫的時候每列各自畫，捲動時不用重算。
@@ -378,7 +384,7 @@ export default class Changes extends View {
             return h_flex().id(`cf-${c.hash}-${f.path}`).h(24).gap(6).px(6).items_center().rounded(5).cursor_pointer()
               .when(on, e => e.bg(t.selected)).hover(s => s.bg(t.hover))
               .on_click((_e, cx) => this.pick({ kind: "commit", hash: c.hash, path: f.path }, cx))
-              .child(div().w(14).flex_none().text_size(11).font_semibold().text_color(f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : t.blocked).child(STATUS_LABEL[f.status] ?? f.status))
+              .child(statusBadge(f.status))
               .child(div().flex_1().min_w(0).truncate().text_size(12).tooltip(f.path).child(f.path));
           });
         const height = Math.max(1, (list?.length || 1)) * 24 + 10;
@@ -400,10 +406,10 @@ export default class Changes extends View {
       return h_flex().id(`w-${f.path}`).h(28).flex_none().px(8).mx(6).gap(8).items_center().rounded(7).cursor_pointer()
         .when(on, (e) => e.bg(t.selected)).hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => this.pick({ kind: "work", path: f.path }, cx))
-        .child(div().w(14).text_size(11).font_semibold().text_color(f.status === "A" ? t.ansi2 : f.status === "D" || f.status === "U" ? t.ansi1 : t.blocked).child(STATUS_LABEL[f.status] ?? f.status))
+        .child(statusBadge(f.status))
         .child(h_flex().flex_1().min_w(0).child(div().text_color(t.dim).truncate().child(parts.length ? parts.join("/") + "/" : "")).child(div().max_w(260).min_w(0).truncate().child(name)))
-        .when(f.add > 0, (e) => e.child(div().text_size(11).text_color(t.ansi2).child(`+${f.add}`)))
-        .when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
+        .when(f.add > 0, (e) => e.child(div().text_size(11).font_semibold().text_color(ADD).child(`+${f.add}`)))
+        .when(f.del > 0, (e) => e.child(div().text_size(11).font_semibold().text_color(DEL).child(`−${f.del}`)));
     });
   }
 
@@ -412,8 +418,11 @@ export default class Changes extends View {
   diffRow({ kind, number, text }, t, size) {
     const height = rowHeight(size);
     if (kind === "@") return div().w_full().px(12).h(height).flex_none().truncate().bg(t.raised).text_color(t.dim).child(text);
-    return h_flex().w_full().h(height).flex_none().gap(10).when(kind === "+", (e) => e.bg(t.ansi2 + "18")).when(kind === "-", (e) => e.bg(t.ansi1 + "18"))
-      .child(div().w(this.gutter(size)).flex_none().text_right().text_color(t.dim).child(number === undefined ? "" : String(number)))
+    const color = kind === "+" ? ADD : kind === "-" ? DEL : null;
+    return h_flex().w_full().h(height).flex_none().gap(8).when(Boolean(color), (e) => e.bg(color + "2e"))
+      .child(div().w(3).h_full().flex_none().when(Boolean(color), (e) => e.bg(color)))
+      .child(div().w(this.gutter(size)).flex_none().text_right().text_color(color ?? t.dim).child(number === undefined ? "" : String(number)))
+      .child(div().w(12).flex_none().font_bold().text_color(color ?? t.dim).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
       .child(div().flex_1().min_w(0).truncate().child(text));
   }
 
@@ -466,13 +475,13 @@ export default class Changes extends View {
       .when(Boolean(this.open), el => el.child(v_flex().h_1_2().flex_none().min_h(0)
         .child(h_flex().h(28).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border).text_size(11).text_color(t.muted)
           .child(div().flex_1().min_w(0).truncate().tooltip(diffTitle).child(diffTitle))
-          .child(div().flex_none().text_color(t.ansi2).child("綠＝加上")).child(div().flex_none().text_color(t.ansi1).child("紅＝刪掉"))
+          .child(div().flex_none().px(5).rounded(4).font_semibold().bg(ADD + "33").text_color(ADD).child("+ 加上")).child(div().flex_none().px(5).rounded(4).font_semibold().bg(DEL + "33").text_color(DEL).child("− 刪掉"))
           .child(div().id("cc-diff-close").size(20).flex_none().rounded(5).flex().items_center().justify_center().cursor_pointer()
             .text_color(t.dim).hover(s => s.bg(t.hover).text_color(t.foreground)).tooltip("收起差異")
             .on_click((_e, cx) => { this.open = null; this.setLines([]); cx.notify(); }).child("✕")))
         .child(div().flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
           .child(div().id("cc-diff-x").size_full().overflow_x_scrollbar()
-            .child(div().w_full().min_w(Math.max(300, this.longest * charWidth(size) + this.gutter(size) + 20)).h_full()
+            .child(div().w_full().min_w(Math.max(300, this.longest * charWidth(size) + this.gutter(size) + 48)).h_full()
               .child(v_virtual_list("cc-diff", this.rows.length, rowHeight(size), (i) => String(i),
                 (range) => this.rows.slice(range.start, range.end).map((row) => this.diffRow(row, t, size))).size_full())))
           .child(Scrollbar.vertical("cc-diff").viewport_from_layout().absolute().inset_0()))))
